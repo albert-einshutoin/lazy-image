@@ -34,9 +34,12 @@ Encode and decode JPEG, PNG, WebP, and AVIF images through the public API. lazy-
 // File: verify-formats.mjs
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
-const { ImageEngine, inspectFile } = require('./index');
+import { createRequire } from 'node:module';
 
+// IMPORTANT: Run this script from the repository root
 const repoRoot = process.cwd();
+const require = createRequire(import.meta.url);
+const { ImageEngine, inspectFile } = require(`${repoRoot}/index`);
 const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
 
 const jpegInput = `${repoRoot}/test/fixtures/test_100KB_1057x1057.jpg`;

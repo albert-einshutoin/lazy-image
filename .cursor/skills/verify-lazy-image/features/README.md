@@ -4,16 +4,17 @@ This directory maps user-facing lazy-image features to their verification proced
 
 ## Baseline preconditions
 
-- Working directory: `/workspace` (lazy-image repository root)
+- Working directory: Repository root (run `cd $(git rev-parse --show-toplevel)` to get there)
 - Native addon built: `npm run build` completed successfully
 - Node.js 22+ installed and on PATH
 - Test fixtures available: `test/fixtures/test_100KB_1057x1057.jpg`, `test_100KB_1188x1188.png`, `test_3.2MB_5000x5000.jpg`
-- Verification runs in isolated temp directories: `/tmp/lazy-image-verify-<timestamp>/`
+- Verification runs in isolated temp directories: `$VERIFY_DIR` (default: `/tmp/lazy-image-verify-<timestamp>/`)
+- Verification scripts run from repository root with `cd $(git rev-parse --show-toplevel)` before execution
 
 ## Driving conventions
 
-- **API verification:** Import directly from workspace: `require('/workspace/index')`
-- **CLI verification:** Invoke from workspace root: `node /workspace/bin/lazy-image.js`
+- **API verification:** Resolve addon from repo root using `createRequire` in ES modules: `import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); const { ImageEngine } = require(\`\${repoRoot}/index\`);`
+- **CLI verification:** Invoke from repo root: `node "$REPO_ROOT/bin/lazy-image.js"`
 - **Isolation:** Each feature verification uses a fresh temp directory for outputs
 - **Fixtures:** Use existing fixtures from `test/fixtures/`, never modify them
 - **Evidence:** Capture to `/tmp/lazy-image-verify-<timestamp>/evidence/<feature>.txt`

@@ -95,10 +95,14 @@ All verification uses existing fixtures from `test/fixtures/`:
 
 **Harness structure:**
 
-Each verification is a standalone Node.js script in `/tmp/lazy-image-verify-<timestamp>/`. Scripts import the workspace library directly:
+Each verification is a standalone Node.js script in `$VERIFY_DIR/scripts/`. Scripts run from the repository root and import the library by resolving from that root:
 
 ```javascript
-const { ImageEngine, compileImage, inspectFile } = require('/workspace/index');
+// Run from repository root: cd $(git rev-parse --show-toplevel)
+import { createRequire } from 'node:module';
+const repoRoot = process.cwd();
+const require = createRequire(import.meta.url);
+const { ImageEngine, compileImage, inspectFile } = require(`${repoRoot}/index`);
 ```
 
 **Execution pattern:**
@@ -125,8 +129,8 @@ echo "Exit: $?"
 **CLI execution:**
 
 ```bash
-# CLI tests run from workspace root with absolute paths
-cd /workspace
+# CLI tests run from repository root
+cd $(git rev-parse --show-toplevel)
 timeout 30s node bin/lazy-image.js compile <input> --out-dir <new-dir> --policy <policy.json>
 ```
 

@@ -31,9 +31,12 @@ Header-only metadata extraction without full decoding. `inspectFile()` and `insp
 ```javascript
 // File: verify-inspection.mjs
 import assert from 'node:assert/strict';
-const { inspectFile } = require('./index');
+import { createRequire } from 'node:module';
 
+// IMPORTANT: Run this script from the repository root
 const repoRoot = process.cwd();
+const require = createRequire(import.meta.url);
+const { inspectFile } = require(`${repoRoot}/index`);
 const jpegPath = `${repoRoot}/test/fixtures/test_100KB_1057x1057.jpg`;
 const jpegMeta = inspectFile(jpegPath);
 
@@ -91,7 +94,7 @@ console.log(`  100 inspections in ${elapsed}ms (avg ${avgMs.toFixed(2)}ms)`);
 **Verify invalid input rejection:**
 
 ```javascript
-const { ErrorCategory, getErrorCategory } = require('./index');
+const { ErrorCategory, getErrorCategory, inspect } = require(`${repoRoot}/index`);
 
 try {
   const invalidBuffer = Buffer.from('not an image');

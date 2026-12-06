@@ -29,9 +29,12 @@ Resource limit enforcement through maxPixels, maxBytes, and timeoutMs. lazy-imag
 ```javascript
 // File: verify-limits.mjs
 import assert from 'node:assert/strict';
-const { ImageEngine, ErrorCategory, getErrorCategory } = require('./index');
+import { createRequire } from 'node:module';
 
+// IMPORTANT: Run this script from the repository root
 const repoRoot = process.cwd();
+const require = createRequire(import.meta.url);
+const { ImageEngine, ErrorCategory, getErrorCategory } = require(`${repoRoot}/index`);
 const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
 const largeInput = `${repoRoot}/test/fixtures/test_3.2MB_5000x5000.jpg`;
 

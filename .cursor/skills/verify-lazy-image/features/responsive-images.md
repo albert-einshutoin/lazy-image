@@ -31,9 +31,12 @@ Multi-width responsive image generation, srcset output, and placeholder/LQIP cre
 // File: verify-responsive.mjs
 import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
-const { ImageEngine, inspectFile } = require('./index');
+import { createRequire } from 'node:module';
 
+// IMPORTANT: Run this script from the repository root
 const repoRoot = process.cwd();
+const require = createRequire(import.meta.url);
+const { ImageEngine, inspectFile } = require(`${repoRoot}/index`);
 const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
 
 const input = `${repoRoot}/test/fixtures/test_100KB_1057x1057.jpg`;
@@ -106,7 +109,7 @@ console.log('PASS: Custom placeholder size');
 **Verify compileImage integration:**
 
 ```javascript
-const { compileImage } = require('./index');
+const { compileImage } = require(`${repoRoot}/index`);
 
 const compileOutput = `${verifyDir}/outputs/compiled`;
 

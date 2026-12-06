@@ -32,9 +32,12 @@ Resize, crop, rotate, flip, and grayscale operations on images through the Image
 // File: $VERIFY_DIR/scripts/verify-basic-ops.mjs
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
-const { ImageEngine, inspectFile } = require('./index');
+import { createRequire } from 'node:module';
 
-const repoRoot = process.cwd(); // Assume running from repo root
+// IMPORTANT: Run this script from the repository root
+const repoRoot = process.cwd();
+const require = createRequire(import.meta.url);
+const { ImageEngine, inspectFile } = require(`${repoRoot}/index`);
 const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
 
 // Resize to 800px width, maintaining aspect ratio

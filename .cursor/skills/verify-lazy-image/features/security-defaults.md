@@ -33,9 +33,12 @@ Metadata stripping, public-upload policy enforcement, and secure-by-default beha
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { execSync } from 'node:child_process';
-const { ImageEngine } = require('./index');
+import { createRequire } from 'node:module';
 
+// IMPORTANT: Run this script from the repository root
 const repoRoot = process.cwd();
+const require = createRequire(import.meta.url);
+const { ImageEngine } = require(`${repoRoot}/index`);
 const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
 
 const input = `${repoRoot}/test/fixtures/test_with_exif.jpg`;
