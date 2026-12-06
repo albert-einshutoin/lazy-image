@@ -1,191 +1,44 @@
 # CLI compilation
 
-Command-line artifact generation with the `lazy-image compile` command. Users provide a policy JSON file and get a manifest-driven responsive image set with verified outputs.
+`lazy-image compile <input> --out-dir <new-directory> --policy <policy.json>` (`bin/lazy-image.js`) compiles one image into responsive artifacts under the public-upload policy and publishes them atomically into a directory that must not exist yet. On success it prints only the manifest JSON on stdout. Exit codes: `0` success, `1` compilation failure (`[E…]` code and hint on stderr), `2` usage error or unreadable / invalid policy JSON (message plus `Usage:` line on stderr).
 
 ## Sub-features
 
-- `cli-compile` generates artifacts from input + policy
-- `cli-manifest` produces valid `manifest.json` on stdout
-- `cli-artifacts` creates all declared widths and formats
-- `cli-errors` reports usage, policy, and operation failures correctly
-- `cli-exit-codes` uses 0 (success), 1 (operation failure), 2 (usage/policy error)
-- `cli-atomic` does not publish partial output on failure
+- `cli-success` — exit 0, empty stderr, stdout manifest equals `manifest.json`, artifacts on disk
+- `cli-placeholder` — `placeholder: true` writes `placeholder.webp` and lists it in the manifest
+- `cli-plan-failure` — `widths: []` exits 1 with `[E400]`, empty stdout, no output directory
+- `cli-existing-dir` — an existing `--out-dir` exits 1 with `[E301]` and is left untouched
+- `cli-usage` — missing arguments, missing `--policy`, or invalid JSON exit 2
 
 ## User entry points
 
-- Run `npx @alberteinshutoin/lazy-image compile <input> --out-dir <new-dir> --policy <policy.json>`
-- Or: `node bin/lazy-image.js compile <input> --out-dir <new-dir> --policy <policy.json>`
-- Policy JSON structure: `{ "widths": [320, 640], "formats": ["webp"], "placeholder": true }`
+- `node bin/lazy-image.js compile ...` (the `lazy-image` bin when installed)
+- Policy fields: `widths`, `formats`, `budgets`, `placeholder`
 
 ## Verification procedure
 
-**Preconditions:**
-
-- Native addon built and loaded
-- Fixture available: `test/fixtures/test_100KB_1057x1057.jpg`
-- Temp directory: `$VERIFY_DIR/`
-
-**Verify successful compilation:**
+From the repository root, with `VERIFY_DIR` exported:
 
 ```bash
-# File: verify-cli.sh
-set -e
-
-export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
-REPO_ROOT=$(git rev-parse --show-toplevel)
-mkdir -p "$VERIFY_DIR"
-cd "$VERIFY_DIR"
-
-# Create policy file
-cat > policy.json << 'EOF'
-{
-  "widths": [320, 640],
-  "formats": ["webp"],
-  "placeholder": false
-}
-EOF
-
-# Run CLI
-INPUT="$REPO_ROOT/test/fixtures/test_100KB_1057x1057.jpg"
-OUTPUT_DIR="$VERIFY_DIR/cli-output"
-
-timeout 60s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
-  --out-dir "$OUTPUT_DIR" \
-  --policy policy.json > stdout.txt 2> stderr.txt
-
-EXIT_CODE=$?
-echo "Exit code: $EXIT_CODE"
-
-# Verify exit code
-test $EXIT_CODE -eq 0 || { echo "FAIL: Expected exit 0"; exit 1; }
-
-# Verify stderr is empty (diagnostics should be silent on success)
-test ! -s stderr.txt || { echo "FAIL: stderr should be empty on success"; exit 1; }
-
-# Verify stdout contains valid JSON manifest
-jq -e '.artifacts | length == 2' stdout.txt > /dev/null || { echo "FAIL: Expected 2 artifacts in manifest"; exit 1; }
-
-# Verify manifest.json written to output dir
-test -f "$OUTPUT_DIR/manifest.json" || { echo "FAIL: manifest.json not found"; exit 1; }
-
-# Verify artifacts exist
-jq -r '.artifacts[].path' stdout.txt | while read -r artifact; do
-  test -f "$OUTPUT_DIR/$artifact" || { echo "FAIL: Artifact $artifact not found"; exit 1; }
-done
-
-echo "PASS: CLI compilation succeeded"
+bash .cursor/skills/verify-lazy-image/scripts/verify-cli.sh; echo "exit=$?"
 ```
 
-**Verify invalid policy rejection:**
+Each CLI run is bounded to 60 s by `timeout` when installed and by `perl -e 'alarm …'` otherwise (stock macOS has no GNU `timeout`). A run that times out exits nonzero and is reported as FAIL. Stdout/stderr of every run are kept in `$VERIFY_DIR/outputs/cli-compile/*.stdout|*.stderr`. Expected output (exit 0):
 
-```bash
-# Invalid policy: empty widths array
-cat > invalid-policy.json << 'EOF'
-{
-  "widths": [],
-  "formats": ["webp"],
-  "placeholder": false
-}
-EOF
-
-# Temporarily disable set -e to capture exit code
-set +e
-timeout 30s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
-  --out-dir "$VERIFY_DIR/invalid-output" \
-  --policy invalid-policy.json > invalid-stdout.txt 2> invalid-stderr.txt
-INVALID_EXIT=$?
-set -e
-
-# Should exit with code 1 (operation failure)
-test $INVALID_EXIT -eq 1 || { echo "FAIL: Expected exit 1 for invalid policy, got $INVALID_EXIT"; exit 1; }
-
-# Stdout should be empty
-test ! -s invalid-stdout.txt || { echo "FAIL: stdout should be empty on error"; exit 1; }
-
-# Stderr should contain error
-grep -q "E400" invalid-stderr.txt || { echo "FAIL: Expected E400 error code"; exit 1; }
-
-# Output directory should not exist (atomic failure)
-test ! -d "$VERIFY_DIR/invalid-output" || { echo "FAIL: Output dir should not exist on failure"; exit 1; }
-
-echo "PASS: Invalid policy rejected"
 ```
-
-**Verify usage error:**
-
-```bash
-# Missing required --policy argument
-# Temporarily disable set -e to capture exit code
-set +e
-timeout 10s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
-  --out-dir "$VERIFY_DIR/usage-output" > usage-stdout.txt 2> usage-stderr.txt
-USAGE_EXIT=$?
-set -e
-
-# Should exit with code 2 (usage error)
-test $USAGE_EXIT -eq 2 || { echo "FAIL: Expected exit 2 for usage error, got $USAGE_EXIT"; exit 1; }
-
-# Stderr should contain usage message
-grep -q "Usage:" usage-stderr.txt || { echo "FAIL: Expected usage message"; exit 1; }
-
-echo "PASS: Usage error reported correctly"
+PASS: compile succeeds: exit 0, empty stderr, stdout manifest == manifest.json, 2 artifacts on disk
+PASS: placeholder:true writes placeholder.webp and reports it in the manifest
+PASS: widths [] fails: exit 1, [E400] on stderr, empty stdout, no out dir
+PASS: existing out dir is refused: exit 1, [E301], directory left empty
+PASS: no arguments: exit 2, message on line 1, Usage on line 2
+PASS: missing --policy: exit 2 with Usage line, no out dir
+PASS: invalid policy JSON: exit 2, empty stdout, no out dir
+SUMMARY: 7 pass, 0 fail, 0 skip
 ```
-
-**Verify placeholder generation:**
-
-```bash
-# Policy with placeholder: true
-cat > placeholder-policy.json << 'EOF'
-{
-  "widths": [320],
-  "formats": ["webp"],
-  "placeholder": true
-}
-EOF
-
-timeout 60s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
-  --out-dir "$VERIFY_DIR/placeholder-output" \
-  --policy placeholder-policy.json > placeholder-stdout.txt 2> placeholder-stderr.txt
-
-test $? -eq 0 || { echo "FAIL: Placeholder compilation failed"; exit 1; }
-
-# Manifest should include placeholder
-jq -e '.placeholder' placeholder-stdout.txt > /dev/null || { echo "FAIL: Placeholder missing in manifest"; exit 1; }
-
-echo "PASS: Placeholder generation"
-```
-
-**Run verification:**
-
-```bash
-export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
-bash "$VERIFY_DIR/scripts/verify-cli.sh" > "$VERIFY_DIR/evidence/cli-compile.txt" 2>&1
-echo "Exit code: $?"
-```
-
-Expected output:
-```
-Exit code: 0
-PASS: CLI compilation succeeded
-PASS: Invalid policy rejected
-PASS: Usage error reported correctly
-PASS: Placeholder generation
-Exit code: 0
-```
-
-**Proof:**
-
-Evidence file contains all PASS lines, exit code 0, and verification that:
-- Success outputs only JSON manifest on stdout
-- Errors output diagnostics on stderr with correct exit codes
-- Output directories are created only on success (atomic)
-- Generated artifacts match manifest declarations
 
 ## Gotchas
 
-- **Exit code distinction:** Exit 0 = success, exit 1 = operation/policy error (E400, E415), exit 2 = usage error (missing args, invalid JSON syntax). Don't confuse them.
-- **Atomic output:** Failed compilations never publish the output directory. The directory is either fully populated or does not exist. Partial directories are never left behind.
-- **Stdout vs stderr:** Success writes ONLY the manifest JSON to stdout. All diagnostics (even success messages) go to stderr. This lets users pipe stdout directly to `jq` or other tools.
-- **Policy validation:** The CLI validates policy JSON syntax before loading the native module. Invalid JSON fails with exit 2, invalid policy structure fails with exit 1.
-- **New directory requirement:** The `--out-dir` must not already exist. Existing directories are rejected to prevent accidental overwrites.
-- **Quality budgets:** Policies can include `budgets` for quality caps. Verify that capped quality appears in the manifest's `quality` field.
+- With no arguments the first stderr line is `Expected the compile command and exactly one input path.`; the `Usage:` line is line 2.
+- `--out-dir` must not exist. Reusing a directory is an `E301` commit failure (exit 1), not a usage error.
+- Artifact files are named `image-<width>.<format>`; the placeholder is always `placeholder.webp`.
+- Parse stdout as JSON; do not grep it. Diagnostics never go to stdout.

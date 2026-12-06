@@ -5,272 +5,130 @@ description: Verify lazy-image's native build, Node.js API, CLI, security defaul
 
 # Verify lazy-image
 
-This skill verifies lazy-image end-to-end by building the native addon, exercising the public Node.js API and CLI, and checking that security defaults, resource limits, and output quality match the promises in the README. Use this skill when validating changes to lazy-image or when investigating user-reported behavior.
+This skill builds the native addon and drives the public Node.js API and CLI against real fixtures. Each feature has one script under `scripts/` that prints PASS/FAIL/SKIP per check. The product is the source of truth: when a script and lazy-image disagree, investigate, and fix the script if the product behavior is intended.
 
 ## Launch
 
-lazy-image is a library, not a service, so there is no persistent process to keep alive. Verification drives the API and CLI directly in isolated Node.js processes.
+lazy-image is a library; there is no service to keep running.
 
-**Prerequisites:**
+**Prerequisites**
 
-- Node.js 22+ installed and on PATH
-- Build toolchain: Rust 1.88+ (verify with `cargo --version`; if build fails with edition2024 errors, run `rustup update stable` to get current stable), cargo, nasm (required for AVIF/rav1e), and native build tools (gcc/clang on Linux/macOS, MSVC on Windows)
-- For security verification: exiftool (package `libimage-exiftool-perl` on Debian/Ubuntu)
-- Working directory: repository root (the lazy-image checkout)
-- Verification temp directory: Set `VERIFY_DIR` environment variable (default: `/tmp/lazy-image-verify-$(date +%s)`)
+- Node.js 22+ on PATH
+- Rust toolchain (`cargo --version`; Cargo.toml declares 1.88+, run `rustup update stable` on edition2024 errors) and a C toolchain (Xcode Command Line Tools on macOS, `build-essential` on Linux, MSVC on Windows)
+- `nasm`: the AVIF encoder (rav1e, `asm` feature) assembles with nasm on x86_64 hosts. On macOS arm64 the build succeeds without it.
+- `exiftool` (optional): only used for one cross-check in `security-defaults`; when missing that check prints SKIP.
+- `timeout` is **not** required. Stock macOS has none; the CLI script falls back to `perl` (always present on macOS).
 
-**Build the native addon:**
-
-```bash
-npm install
-npm run build
-```
-
-The build script (`scripts/build-native.cjs`) compiles the Rust crate and generates the N-API bindings. Success means:
-- Exit code 0
-- Generated artifacts: `index.js`, `index.d.ts`, and platform-specific `.node` binaries in the workspace root or optional dependency packages
-
-**Build verification:**
-
-After `npm run build`, confirm the addon loads:
+**Set up a run** (from the repository root):
 
 ```bash
-node -e "const { ImageEngine } = require('./index'); console.log('loaded:', typeof ImageEngine)"
+cd "$(git rev-parse --show-toplevel)"
+npm ci --ignore-scripts          # first time only
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
+mkdir -p "$VERIFY_DIR"
 ```
 
-Expected output: `loaded: function`
-
-**Post-build permission workaround:**
-
-If NAPI-RS post-build fails with `EACCES: permission denied, mkdtemp`, manually copy the native binary and generate metadata:
-
-```bash
-cp target/x86_64-unknown-linux-gnu/release/liblazy_image.so ./lazy-image.linux-x64-gnu.node
-node -e "
-const fs = require('fs');
-const crypto = require('crypto');
-const pkg = require('./package.json');
-const nodePath = './lazy-image.linux-x64-gnu.node';
-const sha256 = crypto.createHash('sha256').update(fs.readFileSync(nodePath)).digest('hex');
-fs.writeFileSync(nodePath + '.json', JSON.stringify({ version: pkg.version, sha256 }, null, 2));
-"
-```
-
-Adjust the platform suffix for your target (e.g., `darwin-arm64`, `win32-x64-msvc`).
+**Build**: `node .cursor/skills/verify-lazy-image/scripts/verify-native-build.mjs` runs `npm run build` and checks the result (see [native-build.md](./features/native-build.md)). Do not delete `index.js` / `index.d.ts`; they are tracked files.
 
 ## Doctor
 
-Run this read-only check before any verification run to confirm the environment is usable:
+Read-only checks before a run:
 
 ```bash
-# 1. Check Node.js version (must be 22+)
-node --version
-
-# 2. Verify native addon loads without error
+node --version                                                  # v22.x or newer
 node -e "const { ImageEngine } = require('./index'); console.log('ImageEngine:', typeof ImageEngine)"
-
-# 3. Check test fixtures exist
-ls -la test/fixtures/test_100KB_1057x1057.jpg test/fixtures/test_100KB_1188x1188.png
-
-# 4. Verify CLI is executable
-node bin/lazy-image.js 2>&1 | head -1
+ls test/fixtures/test_100KB_1057x1057.jpg test/fixtures/test_100KB_1188x1188.png test/fixtures/test_3.2MB_5000x5000.jpg test/fixtures/test_with_exif.jpg
+node bin/lazy-image.js 2>&1 | head -2; node bin/lazy-image.js >/dev/null 2>&1; echo "cli-exit=$?"
 ```
 
-Expected outcomes:
-- Node.js version starts with `v22.` or higher
-- `ImageEngine: function` printed
-- Both fixture files exist
-- CLI prints usage line without crashing
+Expected:
+
+- `v22.` or higher
+- `ImageEngine: function` (if this fails, build first)
+- all four fixture paths listed, no `No such file`
+- CLI line 1: `Expected the compile command and exactly one input path.`
+- CLI line 2: `Usage: lazy-image compile <input> --out-dir <new-directory> --policy <policy.json>`
+- `cli-exit=2`
 
 ## Drive
 
-lazy-image verification drives the **Node.js API** directly and the **CLI** through Node.js child processes. The harness is plain Node.js with `assert` and no additional test frameworks.
-
-**Test fixtures:**
-
-All verification uses existing fixtures from `test/fixtures/`:
-- `test_100KB_1057x1057.jpg` — 100KB JPEG, 1057x1057
-- `test_100KB_1188x1188.png` — 100KB PNG, 1188x1188
-- `test_3.2MB_5000x5000.jpg` — 3.2MB JPEG, 5000x5000 (for resource limit checks)
-
-**Harness structure:**
-
-Each verification is a standalone Node.js script in `$VERIFY_DIR/scripts/`. Scripts run from the repository root and import the library by resolving from that root:
-
-```javascript
-// Run from repository root: cd $(git rev-parse --show-toplevel)
-import { createRequire } from 'node:module';
-const repoRoot = process.cwd();
-const require = createRequire(import.meta.url);
-const { ImageEngine, compileImage, inspectFile } = require(`${repoRoot}/index`);
-```
-
-**Execution pattern:**
+Run each feature script from the repository root with `VERIFY_DIR` exported:
 
 ```bash
-# Create isolated temp directory
-# Default: VERIFY_DIR=/tmp/lazy-image-verify-$(date +%s)
-# Override: export VERIFY_DIR=/path/to/your/verify-dir
-export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
-mkdir -p "$VERIFY_DIR"
-cd "$VERIFY_DIR"
-
-# Write verification script
-cat > verify-feature.mjs << 'EOF'
-import assert from 'node:assert/strict';
-// ... test code
-EOF
-
-# Run with timeout
-timeout 60s node verify-feature.mjs
-echo "Exit: $?"
+S=.cursor/skills/verify-lazy-image/scripts
+node $S/verify-native-build.mjs; echo "exit=$?"
+node $S/verify-basic-ops.mjs;    echo "exit=$?"
+node $S/verify-formats.mjs;      echo "exit=$?"
+bash $S/verify-cli.sh;           echo "exit=$?"
+node $S/verify-security.mjs;     echo "exit=$?"
+node $S/verify-limits.mjs;       echo "exit=$?"
+node $S/verify-responsive.mjs;   echo "exit=$?"
+node $S/verify-inspection.mjs;   echo "exit=$?"
 ```
 
-**CLI execution:**
+To keep evidence, tee each run: `node $S/verify-formats.mjs | tee "$VERIFY_DIR/evidence/format-conversion.txt"`.
 
-```bash
-# CLI tests run from repository root
-cd $(git rev-parse --show-toplevel)
-timeout 30s node bin/lazy-image.js compile <input> --out-dir <new-dir> --policy <policy.json>
-```
+**Selectors used**
 
-**Stable selectors:**
+- API: `ImageEngine.from()`, `ImageEngine.fromPathAsync()`, `compileImage()`, `inspect()`, `inspectFile()`, `supportedInputFormats()`, `supportedOutputFormats()`
+- Pipeline: `.resize()`, `.crop()`, `.rotate()`, `.flipH()`, `.flipV()`, `.grayscale()`, `.keepMetadata()`, `.sanitize()`, `.limits()`
+- Output: `.toBuffer()`, `.toBufferWithMetrics()`, `.toFile()`, `.toFilesResponsive()`, `.toPlaceholder()`, `.encode()`
+- CLI: `compile <input> --out-dir <new-dir> --policy <policy.json>`
 
-- **API methods:** `ImageEngine.from()`, `ImageEngine.fromPathAsync()`, `compileImage()`, `inspectFile()`
-- **Pipeline methods:** `.resize()`, `.crop()`, `.rotate()`, `.flipH()`, `.flipV()`, `.grayscale()`, `.sanitize()`, `.limits()`
-- **Output methods:** `.toBuffer()`, `.toFile()`, `.toFilesResponsive()`, `.toPlaceholder()`, `.encode()`
-- **CLI command:** `compile <input> --out-dir <dir> --policy <json>`
-- **Policy fields:** `widths`, `formats`, `placeholder`, `budgets`
+**Errors**
 
-**Error handling:**
+Thrown errors carry `err.errorCode` (stable code), `err.code` (e.g. `LAZY_IMAGE_RESOURCE_LIMIT`) and a message prefixed with `[Exxx]`. Use `getErrorCategory(err)` and compare with `ErrorCategory.UserError` (0), `.CodecError` (1), `.ResourceLimit` (2), `.InternalBug` (3). Codes seen by these scripts:
 
-Failed operations throw with:
-- `error.errorCode` — stable error code (e.g., `E400`, `E413`, `E415`)
-- `error.category` — `ErrorCategory.UserError`, `.CodecError`, `.ResourceLimit`, or `.InternalBug`
-- `error.message` — human-readable description
+| Code | Category | Cause |
+|---|---|---|
+| E101 | ResourceLimit | input file not found / unreadable |
+| E111 | CodecError | recognized but unsupported format (AVIF, GIF input) |
+| E123 | ResourceLimit | firewall rejection (pixel/byte limit, ICC under `strict`) |
+| E131 | CodecError | undecodable bytes, AVIF decode |
+| E200 | UserError | crop out of bounds |
+| E202 | UserError | rotation not a multiple of 90° |
+| E301 | ResourceLimit | compile commit failed (output directory already exists) |
+| E400 | UserError | invalid argument (quality 0/101, empty widths, loosening public-upload) |
 
 ## Evidence
 
-Capture these artifacts for each verified feature:
+- Script output (PASS/FAIL/SKIP lines and `SUMMARY:`) and exit code for each feature
+- `$VERIFY_DIR/evidence/native-build.log` — full build log
+- `$VERIFY_DIR/outputs/<feature>/` — images, manifests, CLI stdout/stderr files
 
-**1. Operation proof:**
-- Input parameters (file path, dimensions, format, quality)
-- Output verification (file size, dimensions, format)
-- Exit codes and error categories
-- Timing if relevant to performance claims
-
-**2. Security defaults:**
-- Metadata presence check (EXIF should be stripped by default)
-- Resource limit enforcement (maxPixels rejection)
-- Policy adherence (public-upload sanitization)
-
-**3. CLI output:**
-- stdout (should contain only manifest JSON on success)
-- stderr (diagnostics and errors)
-- Exit code (0 = success, 1 = operation failure, 2 = usage/policy error)
-
-**4. File structure:**
-- For `compileImage()` and CLI `compile`: verify manifest.json and all artifact files exist
-- Check that failed compilations do NOT publish partial output directories
-
-**Artifact location:**
-
-All verification artifacts go to `/tmp/lazy-image-verify-<timestamp>/evidence/`:
-
-```
-/tmp/lazy-image-verify-<timestamp>/
-├── evidence/
-│   ├── native-build.log
-│   ├── basic-resize.txt
-│   ├── format-conversion.txt
-│   ├── cli-compile.txt
-│   ├── security-defaults.txt
-│   ├── resource-limits.txt
-│   └── manifest-samples/
-│       └── example-manifest.json
-├── outputs/
-│   └── (generated images for inspection)
-└── scripts/
-    └── (verification scripts)
-```
-
-**Proof standards:**
-
-- **Exercise the real user path:** Use the public API and CLI as documented, not internal test helpers
-- **Capture action and state:** Show both the operation and its result (e.g., resize parameters + inspected output dimensions)
-- **Verify side effects:** Check files written, dimensions, formats, and metadata removal
-- **No mocks:** All codec operations run against real Rust implementation
-- **Isolated state:** Each verification uses a fresh temp directory; no shared state between runs
+Report each feature as PASS (all checks pass), FAIL (any FAIL line, with its detail line) or SKIP, quoting the lines. Never report a check as passing that the script did not print as PASS.
 
 ## Cleanup
 
-After verification completes (success or failure), clean up temporary directories and processes:
-
 ```bash
-# Remove temp directories (keep evidence)
-rm -rf /tmp/lazy-image-verify-*/outputs
-rm -rf /tmp/lazy-image-verify-*/scripts
-
-# Evidence is retained at /tmp/lazy-image-verify-*/evidence/
+rm -rf "$VERIFY_DIR/outputs"   # keep $VERIFY_DIR/evidence
 ```
 
-**What cleanup does NOT remove:**
-
-- Evidence artifacts under `evidence/`
-- Build artifacts in the workspace (`.node` binaries, `index.js`, `index.d.ts`)
-- Test fixtures in `test/fixtures/`
-
-**Process cleanup:**
-
-No persistent processes to kill. All Node.js invocations are short-lived and exit on their own.
+Builds leave `lazy-image.<platform>.node(.json)` and `target/` in the workspace (gitignored). No processes stay running.
 
 ## Helpers
 
-This skill includes no helper scripts. All verification uses standard Node.js with the assert module and CLI invocations through bash.
+- `scripts/lib/harness.mjs` — loads the addon from the repo root (`createRequire`), `check()` / `skip()` / `expectError()` / `summary()`, and `outputDir()` under `$VERIFY_DIR`.
+- `scripts/lib/image-probe.mjs` — dependency-free byte probes used to check results independently of lazy-image: PNG decoder (including palette output), pixel comparison, JPEG EXIF/GPS/ICC parsing, ICC-test-input builder, ISOBMFF brand reader.
+- `scripts/verify-*.mjs`, `scripts/verify-cli.sh` — one script per feature.
 
 ## Feature map
 
-The feature map lives in [`.cursor/skills/verify-lazy-image/features/`](./features/) and documents how to verify each user-facing capability. Read the feature map README before running verification to understand scope and coverage.
+See [features/README.md](./features/README.md):
 
-Top-level features:
-- [Native build](./features/native-build.md) — Rust compilation and N-API binding generation
-- [Basic operations](./features/basic-operations.md) — Resize, crop, rotate, flip, grayscale
-- [Format conversion](./features/format-conversion.md) — JPEG, PNG, WebP, AVIF encoding/decoding
-- [CLI compilation](./features/cli-compile.md) — Command-line artifact generation
-- [Security defaults](./features/security-defaults.md) — Metadata stripping, public-upload policy
-- [Resource limits](./features/resource-limits.md) — maxPixels enforcement, file size bounds
-- [Responsive images](./features/responsive-images.md) — Multi-width output, placeholder generation
-- [Inspection API](./features/inspection.md) — Header-only metadata extraction
-
-## Verification workflow
-
-1. **Build:** Run `npm run build` and verify the native addon loads
-2. **Doctor:** Run the doctor checks to confirm environment readiness
-3. **Pick features:** Choose features from the map to verify (or verify all)
-4. **Drive:** Execute verification scripts for selected features
-5. **Capture:** Collect evidence (logs, outputs, timings)
-6. **Report:** Summarize pass/fail/skip for each feature with evidence paths
+- [Native build](./features/native-build.md)
+- [Basic operations](./features/basic-operations.md)
+- [Format conversion](./features/format-conversion.md)
+- [CLI compilation](./features/cli-compile.md)
+- [Security defaults](./features/security-defaults.md)
+- [Resource limits](./features/resource-limits.md)
+- [Responsive images](./features/responsive-images.md)
+- [Inspection API](./features/inspection.md)
 
 ## Common issues
 
-**Native build fails:**
-- Check Rust version: `cargo --version` (Cargo.toml declares 1.88+, but dependencies may require newer Rust for edition2024 support. If build fails, run `rustup update stable`)
-- Check NASM: `nasm --version` (required for AVIF/rav1e encoding)
-- Check Node.js version: `node --version` (need 22+)
-- On Linux: install `build-essential` and `nasm`
-- On macOS: install Xcode Command Line Tools and `nasm` via Homebrew
-- On Windows: install Visual Studio Build Tools with C++ workload and NASM
-
-**Addon fails to load:**
-- Run `node -e "require('./index')"` to see the exact error
-- Check for ABI mismatches (rebuild after Node.js version change)
-- Verify platform-specific `.node` file exists
-
-**Fixture files missing:**
-- Clone with LFS: `git lfs pull`
-- Or download fixtures manually from the repository
-
-**Permission errors during cleanup:**
-- On Windows, mapped files cannot be deleted while open
-- Wait for Node.js processes to exit before cleanup
-- Use `taskkill` or restart if processes are stuck
+- **Link fails with the macOS 27.0 SDK**: build against an older installed SDK, e.g. `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, then rerun the native build script.
+- **`Native binding metadata/version mismatch`**: the `.node` file does not match its `.node.json` or `package.json` version; rebuild this revision.
+- **ABI errors after switching Node versions**: rebuild.
+- **Missing fixtures**: the fixtures are tracked in git under `test/fixtures/`; restore them with `git checkout -- test/fixtures`.
+- **`VERIFY_DIR is not set`**: export it before running any script.

@@ -1,158 +1,53 @@
 # Security defaults
 
-Metadata stripping, public-upload policy enforcement, and secure-by-default behavior. lazy-image strips EXIF, GPS, and XMP by default, requiring explicit opt-in to preserve metadata.
+By default lazy-image writes no EXIF, GPS or ICC metadata. `keepMetadata()` opts back in: `{ exif: true }` keeps EXIF but strips GPS (the GPS IFD pointer is zeroed), `{ exif: true, stripGps: false }` keeps GPS, `{ icc: true }` keeps a valid ICC profile. Firewall policies override this: `strict` strips all metadata and rejects inputs with an embedded ICC profile (`E123`); `public-upload` strips EXIF/GPS, keeps a valid ICC profile, and its limits can only be tightened.
 
 ## Sub-features
 
-- `sec-default-strip` strips EXIF/GPS/XMP by default without calling `.sanitize()`
-- `sec-public-upload` enforces strict resource limits and validated ICC profiles
-- `sec-keep-metadata` preserves metadata only when explicitly requested
-- `sec-gps-always-strip` strips GPS even with `.keepMetadata()` unless GPS explicitly kept
-- `sec-icc-validation` validates ICC profiles and rejects oversized/malformed profiles
+- `meta-default-strip` — no APP1 Exif and no APP2 ICC_PROFILE in default output
+- `meta-exif-gps-stripped` — `keepMetadata({ exif: true })` keeps EXIF, GPS pointer = 0
+- `meta-gps-kept` — `keepMetadata({ exif: true, stripGps: false })` keeps the GPS pointer
+- `meta-icc-kept` — `keepMetadata({ icc: true })` keeps the identical profile, `iccOutcome: 'preserved'`
+- `policy-public-upload` — keeps valid ICC, strips EXIF even when asked to keep it, limits cannot be loosened (`E400 … can only be tightened`) or disabled (`E400 … cannot be disabled`)
+- `policy-strict` — strips EXIF even with `keepMetadata`, rejects embedded ICC with `E123` (ResourceLimit)
+- `exiftool-crosscheck` — optional independent GPS check with exiftool
 
 ## User entry points
 
-- **Default:** All operations strip metadata unless `.keepMetadata()` is called
-- `.sanitize({ policy: 'public-upload' })` enforces strict security policy
-- `.sanitize({ policy: 'strict' })` applies maximum restrictions
-- `.keepMetadata()` or `.keepMetadata({ icc: true, exif: true })` to preserve specific metadata
+- `.keepMetadata({ icc?, exif?, stripGps? })`
+- `.sanitize({ policy: 'strict' | 'lenient' | 'public-upload' })`, `.limits({...})`
+- `.toBufferWithMetrics()` → `metrics.iccOutcome`
 
 ## Verification procedure
 
-**Preconditions:**
-
-- Native addon built and loaded
-- Fixture with EXIF: `test/fixtures/test_with_exif.jpg` (confirmed to have EXIF)
-- Temp directory: `$VERIFY_DIR/outputs/`
-- **exiftool** installed: `sudo apt install libimage-exiftool-perl` (Debian/Ubuntu) or `brew install exiftool` (macOS)
-
-**Verify default metadata stripping:**
-
-```javascript
-// File: verify-security.mjs
-import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { execSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-
-// IMPORTANT: Run this script from the repository root
-const repoRoot = process.cwd();
-const require = createRequire(import.meta.url);
-const { ImageEngine } = require(`${repoRoot}/index`);
-const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
-
-const input = `${repoRoot}/test/fixtures/test_with_exif.jpg`;
-const outputStripped = `${verifyDir}/outputs/stripped.jpg`;
-
-// NO .keepMetadata() call - should strip by default
-const engine1 = await ImageEngine.fromPathAsync(input);
-await engine1.resize(800).toFile(outputStripped, 'jpeg', 85);
-
-// Check if EXIF is present (using exiftool)
-// IMPORTANT: This check requires exiftool. If missing, it's a SKIP/FAIL, not a PASS.
-let exifVerified = false;
-try {
-  // First check if exiftool is available
-  execSync('which exiftool', { encoding: 'utf8' });
-  
-  // Run exiftool and check for EXIF data
-  const exifCheck = execSync(`exiftool "${outputStripped}"`, { encoding: 'utf8' });
-  
-  // If exiftool succeeds but no EXIF is found, that's a PASS
-  if (!exifCheck.includes('EXIF') || exifCheck.includes('No EXIF data found')) {
-    console.log('PASS: Default metadata stripping (EXIF removed)');
-    exifVerified = true;
-  } else {
-    console.log('FAIL: EXIF data still present after stripping');
-    process.exit(1);
-  }
-} catch (err) {
-  if (err.message && err.message.includes('which exiftool')) {
-    console.log('SKIP: exiftool not available for EXIF verification');
-    console.log('  Install: sudo apt install libimage-exiftool-perl (Debian/Ubuntu)');
-  } else {
-    console.log('FAIL: exiftool execution failed:', err.message);
-    process.exit(1);
-  }
-}
-```
-
-**Verify public-upload policy:**
-
-```javascript
-// public-upload policy enforces limits and strips metadata
-const sanitizedOut = `${verifyDir}/outputs/sanitized.jpg`;
-
-const engine2 = await ImageEngine.fromPathAsync(input);
-await engine2
-  .sanitize({ policy: 'public-upload' })
-  .resize(1200)
-  .toFile(sanitizedOut, 'jpeg', 85);
-
-console.log('PASS: public-upload policy applied');
-```
-
-**Verify keepMetadata opt-in:**
-
-```javascript
-// Explicitly keep ICC profile
-const keptIccOut = `${verifyDir}/outputs/kept-icc.jpg`;
-
-const engine3 = await ImageEngine.fromPathAsync(input);
-await engine3
-  .keepMetadata({ icc: true })
-  .resize(800)
-  .toFile(keptIccOut, 'jpeg', 85);
-
-console.log('PASS: keepMetadata opt-in preserves ICC');
-```
-
-**Verify strict policy:**
-
-```javascript
-// Strict policy is most restrictive
-const strictOut = `${verifyDir}/outputs/strict.jpg`;
-
-const engine4 = await ImageEngine.fromPathAsync(input);
-await engine4
-  .sanitize({ policy: 'strict' })
-  .resize(600)
-  .toFile(strictOut, 'jpeg', 80);
-
-console.log('PASS: Strict policy applied');
-```
-
-**Run verification:**
+From the repository root, with `VERIFY_DIR` exported:
 
 ```bash
-export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
-cd $(git rev-parse --show-toplevel)
-node "$VERIFY_DIR/scripts/verify-security.mjs" > "$VERIFY_DIR/evidence/security-defaults.txt" 2>&1
-echo "Exit code: $?"
+node .cursor/skills/verify-lazy-image/scripts/verify-security.mjs; echo "exit=$?"
 ```
 
-Expected output (some tests may SKIP):
+Metadata is checked by parsing the output JPEG segments with `scripts/lib/image-probe.mjs`. The EXIF input is `test/fixtures/test_with_exif.jpg` (orientation 6, GPS IFD pointer 38). The ICC input is the 1057px fixture with a minimal valid 132-byte profile inserted as APP2 (the same construction as `test/integration/firewall.test.js`), so the ICC checks always run on an input that really has a profile. Expected output (exit 0):
+
 ```
-PASS: Default metadata stripping (EXIF removed)
-PASS: public-upload policy applied
-PASS: keepMetadata opt-in preserves ICC
-PASS: Strict policy applied
-Exit code: 0
+PASS: fixtures carry the metadata under test
+PASS: default output strips EXIF and ICC
+PASS: keepMetadata({ exif: true }) keeps EXIF but zeroes the GPS pointer
+PASS: keepMetadata({ exif: true, stripGps: false }) keeps the GPS pointer
+PASS: keepMetadata({ icc: true }) preserves the exact ICC profile
+PASS: public-upload keeps a valid ICC profile
+PASS: public-upload strips EXIF even with keepMetadata({ exif: true, stripGps: false })
+PASS: public-upload limits cannot be loosened or disabled (E400)
+PASS: strict strips EXIF even with keepMetadata({ exif: true })
+PASS: strict rejects an embedded ICC profile with E123 (ResourceLimit)
+SKIP: exiftool cross-check of GPS retention (optional tool) (exiftool not installed)
+SUMMARY: 10 pass, 0 fail, 1 skip
 ```
 
-**Proof:**
-
-Evidence file shows:
-- Default operations produce output without EXIF/GPS/XMP
-- Sanitize policies execute without error
-- keepMetadata() allows metadata preservation
+With exiftool installed the last line is `PASS` (or `FAIL` if exiftool errors or finds no GPS tags).
 
 ## Gotchas
 
-- **exiftool required:** Verifying that EXIF is stripped requires `exiftool` (package `libimage-exiftool-perl` on Debian/Ubuntu, `brew install exiftool` on macOS). Without it, check file size as a proxy: stripped files are typically smaller.
-- **Test with EXIF fixture:** Use `test/fixtures/test_with_exif.jpg` which is confirmed to have EXIF data. Other fixtures may not have EXIF to begin with.
-- **GPS always stripped:** Even `.keepMetadata({ exif: true })` strips GPS coordinates. Only `.keepMetadata({ gps: true })` preserves GPS, and that's rarely appropriate for public uploads.
-- **ICC profiles:** `public-upload` policy validates ICC profiles and rejects profiles >512 KiB. Malformed profiles are stripped.
-- **XMP is never preserved:** Current implementation does not preserve XMP metadata, even with `.keepMetadata()`. This is documented behavior.
-- **Default is secure:** The key security property is that metadata stripping is opt-out, not opt-in. Users must explicitly call `.keepMetadata()` to preserve any metadata.
-- **Policy layering:** `.sanitize()` can be combined with `.limits()` for custom resource bounds. The policy sets defaults, `.limits()` overrides them.
+- The option is `stripGps: false`, not `gps: true`.
+- GPS stripping zeroes the IFD0 GPS pointer (tag 0x8825); the tag entry itself remains. Check the pointer value, not tag presence.
+- Under `public-upload`, judge ICC by the output bytes and `metrics.iccOutcome`; `metrics.iccPreserved` can be `false` there.
+- `strict` rejects (not strips) an input with an embedded ICC profile.
