@@ -65,7 +65,7 @@ console.log('PASS: File inspection (PNG)');
 
 ```javascript
 import { readFileSync } from 'node:fs';
-const { inspect } = require('/workspace/index');
+const { inspect } = require(`${repoRoot}/index`);
 
 const jpegBuffer = readFileSync(jpegPath);
 const bufferMeta = inspect(jpegBuffer);
