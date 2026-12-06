@@ -605,7 +605,7 @@ jobs:
             exit 1
           fi
           export LD_PRELOAD="$ASAN_RT${LD_PRELOAD:+:$LD_PRELOAD}"
-          mkdir -p artifacts/reliability
+          /bin/mkdir -p artifacts/reliability
           npm run test:stress:napi -- \
             --iterations 10 \
             --malformed-rounds 10 \
