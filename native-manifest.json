@@ -11,7 +11,7 @@
   "inputs": [
     {
       "path": "Cargo.lock",
-      "sha256": "e7a39e6de128d1d75f7b129826143240f6f1c17c5d8c4ea7c4186ddeecc44dfc"
+      "sha256": "d93485a4ea46a134c69d1f030e651d1fe1f30ff9c2485220ab1c8ff7f94e2982"
     },
     {
       "path": "Cargo.toml",
@@ -70,7 +70,7 @@
       "sha256": "e870d7fd7819a9f0453c62798cb52ae95d148a8c91dc2de1d983f997143c72de"
     }
   ],
-  "noticeSha256": "46f362f114614d9eb1daf33a6d3104de70bf868ed486e35eebeb105dd5f82550",
+  "noticeSha256": "745f09bdcf06f69104a1acdce8ee13e4c2661e40d6da86d43a32d9a5051e47d3",
   "toolchain": {
     "name": "rust-standard-library",
     "version": "1.88.0",
@@ -1970,10 +1970,10 @@
     },
     {
       "name": "rustix",
-      "version": "1.1.4",
+      "version": "1.1.6",
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190",
+      "crateChecksum": "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa",
       "procMacroOnly": false,
       "files": [
         {
