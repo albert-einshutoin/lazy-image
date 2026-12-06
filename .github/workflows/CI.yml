@@ -15,6 +15,10 @@ on:
       - 'release/**'
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: '17 18 * * *' # 03:17 JST; avoid the top-of-hour runner spike.
   workflow_dispatch:  # Allow manual trigger
@@ -32,6 +36,7 @@ on:
 
 jobs:
   build:
+    if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -128,6 +133,7 @@ jobs:
           if-no-files-found: error
 
   build-musl:
+    if: github.event.pull_request.draft != true
     name: Build - x86_64-unknown-linux-musl (Alpine)
     runs-on: ubuntu-24.04
     steps:
@@ -164,6 +170,7 @@ jobs:
           if-no-files-found: error
 
   test-rust:
+    if: github.event.pull_request.draft != true
     name: Rust Tests
     runs-on: ${{ matrix.host }}
     strategy:
@@ -208,6 +215,7 @@ jobs:
       # The napi_tests.rs file exists for local development with Node.js installed.
 
   rust-quality:
+    if: github.event.pull_request.draft != true
     name: Rust Quality
     runs-on: ubuntu-latest
 
@@ -245,6 +253,7 @@ jobs:
         run: cargo clippy --no-default-features --features stress -- -D warnings
 
   package-contract:
+    if: github.event.pull_request.draft != true
     name: Package Contract
     runs-on: ubuntu-latest
 
@@ -461,6 +470,7 @@ jobs:
             binding-hashes.sha256
 
   coverage:
+    if: github.event.pull_request.draft != true
     name: Coverage
     runs-on: ubuntu-latest
 
@@ -506,6 +516,7 @@ jobs:
           printf 'LCOV bytes: %s; Rust source records: %s; line records: %s\n' "$(wc -c < lcov.info)" "$source_records" "$line_records"
 
       - name: Upload to Codecov
+        if: github.event_name != 'pull_request'
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         with:
           files: lcov.info
@@ -514,6 +525,7 @@ jobs:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   leak-detection:
+    if: github.event.pull_request.draft != true
     name: Memory Leak Detection (ASan)
     runs-on: ubuntu-latest
     timeout-minutes: 75
