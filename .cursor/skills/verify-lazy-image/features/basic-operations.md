@@ -24,23 +24,25 @@ Resize, crop, rotate, flip, and grayscale operations on images through the Image
 
 - Native addon built and loaded
 - Fixture available: `test/fixtures/test_100KB_1057x1057.jpg`
-- Temp directory created: `/tmp/lazy-image-verify-<timestamp>/outputs/`
+- Temp directory created: `$VERIFY_DIR/outputs/`
 
 **Verify resize:**
 
 ```javascript
-// File: /tmp/lazy-image-verify-<timestamp>/scripts/verify-basic-ops.mjs
+// File: $VERIFY_DIR/scripts/verify-basic-ops.mjs
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
-const { ImageEngine, inspectFile } = require('/workspace/index');
+const { ImageEngine, inspectFile } = require('./index');
+
+const repoRoot = process.cwd(); // Assume running from repo root
+const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
 
 // Resize to 800px width, maintaining aspect ratio
-const input = '/workspace/test/fixtures/test_100KB_1057x1057.jpg';
-const resizedPath = '/tmp/lazy-image-verify-<timestamp>/outputs/resized.jpg';
+const input = `${repoRoot}/test/fixtures/test_100KB_1057x1057.jpg`;
+const resizedPath = `${verifyDir}/outputs/resized.jpg`;
 
-await ImageEngine.fromPathAsync(input)
-  .resize(800)
-  .toFile(resizedPath, 'jpeg', 85);
+const engine1 = await ImageEngine.fromPathAsync(input);
+await engine1.resize(800).toFile(resizedPath, 'jpeg', 85);
 
 const meta = inspectFile(resizedPath);
 assert.equal(meta.width, 800);
@@ -52,11 +54,10 @@ console.log('PASS: resize to 800px width');
 
 ```javascript
 // Crop a 400x400 region from (100, 100)
-const croppedPath = '/tmp/lazy-image-verify-<timestamp>/outputs/cropped.jpg';
+const croppedPath = `${verifyDir}/outputs/cropped.jpg`;
 
-await ImageEngine.fromPathAsync(input)
-  .crop(100, 100, 400, 400)
-  .toFile(croppedPath, 'jpeg', 85);
+const engine2 = await ImageEngine.fromPathAsync(input);
+await engine2.crop(100, 100, 400, 400).toFile(croppedPath, 'jpeg', 85);
 
 const cropMeta = inspectFile(croppedPath);
 assert.equal(cropMeta.width, 400);
@@ -68,11 +69,10 @@ console.log('PASS: crop to 400x400');
 
 ```javascript
 // Rotate 90 degrees clockwise
-const rotatedPath = '/tmp/lazy-image-verify-<timestamp>/outputs/rotated.jpg';
+const rotatedPath = `${verifyDir}/outputs/rotated.jpg`;
 
-await ImageEngine.fromPathAsync(input)
-  .rotate(90)
-  .toFile(rotatedPath, 'jpeg', 85);
+const engine3 = await ImageEngine.fromPathAsync(input);
+await engine3.rotate(90).toFile(rotatedPath, 'jpeg', 85);
 
 const rotateMeta = inspectFile(rotatedPath);
 // Original is 1057x1057 (square), rotated 90° stays 1057x1057
@@ -85,12 +85,10 @@ console.log('PASS: rotate 90 degrees');
 
 ```javascript
 // Flip horizontally and convert to grayscale
-const processedPath = '/tmp/lazy-image-verify-<timestamp>/outputs/processed.jpg';
+const processedPath = `${verifyDir}/outputs/processed.jpg`;
 
-await ImageEngine.fromPathAsync(input)
-  .flipH()
-  .grayscale()
-  .toFile(processedPath, 'jpeg', 80);
+const engine4 = await ImageEngine.fromPathAsync(input);
+await engine4.flipH().grayscale().toFile(processedPath, 'jpeg', 80);
 
 const procMeta = inspectFile(processedPath);
 assert.equal(procMeta.width, 1057);
@@ -102,9 +100,10 @@ console.log('PASS: flip and grayscale');
 
 ```javascript
 // Chain resize, crop, rotate, and grayscale
-const chainedPath = '/tmp/lazy-image-verify-<timestamp>/outputs/chained.jpg';
+const chainedPath = `${verifyDir}/outputs/chained.jpg`;
 
-await ImageEngine.fromPathAsync(input)
+const engine5 = await ImageEngine.fromPathAsync(input);
+await engine5
   .resize(800)
   .crop(100, 100, 400, 400)
   .rotate(180)
@@ -120,8 +119,9 @@ console.log('PASS: chained operations');
 **Run verification:**
 
 ```bash
-cd /workspace
-node /tmp/lazy-image-verify-<timestamp>/scripts/verify-basic-ops.mjs > /tmp/lazy-image-verify-<timestamp>/evidence/basic-operations.txt 2>&1
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
+cd $(git rev-parse --show-toplevel)
+node "$VERIFY_DIR/scripts/verify-basic-ops.mjs" > "$VERIFY_DIR/evidence/basic-operations.txt" 2>&1
 echo "Exit code: $?"
 ```
 

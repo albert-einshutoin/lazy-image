@@ -6,7 +6,7 @@ Header-only metadata extraction without full decoding. `inspectFile()` and `insp
 
 - `inspect-file` extracts metadata from file path
 - `inspect-buffer` extracts metadata from Buffer
-- `inspect-format` identifies JPEG, PNG, WebP, AVIF formats
+- `inspect-format` identifies JPEG, PNG, WebP formats (AVIF not supported)
 - `inspect-dimensions` reads width and height from header
 - `inspect-fast` completes in <1ms for small files
 - `inspect-invalid` rejects malformed or unsupported formats
@@ -24,16 +24,17 @@ Header-only metadata extraction without full decoding. `inspectFile()` and `insp
 
 - Native addon built and loaded
 - Fixtures: `test_100KB_1057x1057.jpg`, `test_100KB_1188x1188.png`
-- Temp directory: `/tmp/lazy-image-verify-<timestamp>/`
+- Temp directory: `$VERIFY_DIR/`
 
 **Verify file inspection:**
 
 ```javascript
 // File: verify-inspection.mjs
 import assert from 'node:assert/strict';
-const { inspectFile } = require('/workspace/index');
+const { inspectFile } = require('./index');
 
-const jpegPath = '/workspace/test/fixtures/test_100KB_1057x1057.jpg';
+const repoRoot = process.cwd();
+const jpegPath = `${repoRoot}/test/fixtures/test_100KB_1057x1057.jpg`;
 const jpegMeta = inspectFile(jpegPath);
 
 assert.equal(jpegMeta.format, 'jpeg', 'Format should be jpeg');
@@ -47,7 +48,7 @@ console.log(`  ${jpegMeta.format} ${jpegMeta.width}x${jpegMeta.height}`);
 **Verify PNG inspection:**
 
 ```javascript
-const pngPath = '/workspace/test/fixtures/test_100KB_1188x1188.png';
+const pngPath = `${repoRoot}/test/fixtures/test_100KB_1188x1188.png`;
 const pngMeta = inspectFile(pngPath);
 
 assert.equal(pngMeta.format, 'png', 'Format should be png');
@@ -90,7 +91,7 @@ console.log(`  100 inspections in ${elapsed}ms (avg ${avgMs.toFixed(2)}ms)`);
 **Verify invalid input rejection:**
 
 ```javascript
-import { ErrorCategory, getErrorCategory } from require('/workspace/index');
+const { ErrorCategory, getErrorCategory } = require('./index');
 
 try {
   const invalidBuffer = Buffer.from('not an image');
@@ -104,6 +105,22 @@ try {
   assert(err.errorCode === 'E415' || err.message.includes('415'), 'Expected E415 error code');
   
   console.log('PASS: Invalid input rejection');
+}
+```
+
+**Verify AVIF is not supported:**
+
+```javascript
+// AVIF inspection is not supported and throws E111
+const avifPath = `${repoRoot}/test/fixtures/test_95KB.avif`;
+try {
+  inspectFile(avifPath);
+  console.log('FAIL: Expected E111 for AVIF format');
+  process.exit(1);
+} catch (err) {
+  assert.equal(err.errorCode, 'E111', 'Expected E111 error code');
+  assert(err.message.includes('Unsupported image format: avif'), 'Expected AVIF unsupported message');
+  console.log('PASS: AVIF correctly rejected with E111');
 }
 ```
 
@@ -124,7 +141,9 @@ try {
 **Run verification:**
 
 ```bash
-node /tmp/lazy-image-verify-<timestamp>/scripts/verify-inspection.mjs > /tmp/lazy-image-verify-<timestamp>/evidence/inspection.txt 2>&1
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
+cd $(git rev-parse --show-toplevel)
+node "$VERIFY_DIR/scripts/verify-inspection.mjs" > "$VERIFY_DIR/evidence/inspection.txt" 2>&1
 echo "Exit code: $?"
 ```
 
@@ -151,8 +170,9 @@ Evidence file demonstrates:
 
 ## Gotchas
 
+- **AVIF not supported:** `inspectFile()` and `inspect()` do not support AVIF format. Attempting to inspect an AVIF file throws `[E111] Unsupported image format: avif`. To verify AVIF files, check file existence and size, or use external tools like `ffprobe`. Repro: `inspectFile('test/fixtures/test_95KB.avif')` throws E111.
 - **Header only:** Inspection does NOT validate the entire file. A file with a valid header but corrupt body will pass inspection but fail on decode.
-- **Format support:** Inspection supports JPEG, PNG, WebP, AVIF. Other formats (GIF, TIFF, BMP) fail with `E415`.
+- **Format support:** Inspection supports JPEG, PNG, WebP only. AVIF fails with `E111`, other formats (GIF, TIFF, BMP) fail with `E415`.
 - **No metadata:** Inspection returns only format, width, height. It does not extract EXIF, ICC, orientation, or other metadata.
 - **Buffer lifetime:** When inspecting a Buffer, the buffer must remain valid during the call. Do not reuse or modify the buffer while inspection is in progress.
 - **Path vs Buffer:** `inspectFile()` takes a string path, `inspect()` takes a Buffer. Don't confuse them.

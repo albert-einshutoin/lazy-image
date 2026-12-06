@@ -22,22 +22,25 @@ Resource limit enforcement through maxPixels, maxBytes, and timeoutMs. lazy-imag
 
 - Native addon built and loaded
 - Large fixture: `test/fixtures/test_3.2MB_5000x5000.jpg` (5000x5000 = 25M pixels)
-- Temp directory: `/tmp/lazy-image-verify-<timestamp>/outputs/`
+- Temp directory: `$VERIFY_DIR/outputs/`
 
 **Verify maxPixels enforcement:**
 
 ```javascript
 // File: verify-limits.mjs
 import assert from 'node:assert/strict';
-const { ImageEngine, ErrorCategory, getErrorCategory } = require('/workspace/index');
+const { ImageEngine, ErrorCategory, getErrorCategory } = require('./index');
 
-const largeInput = '/workspace/test/fixtures/test_3.2MB_5000x5000.jpg';
+const repoRoot = process.cwd();
+const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
+const largeInput = `${repoRoot}/test/fixtures/test_3.2MB_5000x5000.jpg`;
 
 // Set maxPixels below the image size (5000x5000 = 25M pixels)
 const maxPixels = 10_000_000; // 10M pixels
 
 try {
-  await ImageEngine.fromPathAsync(largeInput)
+  const engine1 = await ImageEngine.fromPathAsync(largeInput);
+  await engine1
     .limits({ maxPixels })
     .resize(1000)
     .toBuffer('jpeg', 80);
@@ -56,11 +59,12 @@ try {
 
 ```javascript
 // Same limit, but with a smaller image
-const smallInput = '/workspace/test/fixtures/test_100KB_1057x1057.jpg';
-const outputPath = '/tmp/lazy-image-verify-<timestamp>/outputs/within-limit.jpg';
+const smallInput = `${repoRoot}/test/fixtures/test_100KB_1057x1057.jpg`;
+const outputPath = `${verifyDir}/outputs/within-limit.jpg`;
 
 // 1057x1057 ≈ 1.1M pixels, well under 10M limit
-await ImageEngine.fromPathAsync(smallInput)
+const engine2 = await ImageEngine.fromPathAsync(smallInput);
+await engine2
   .limits({ maxPixels: 10_000_000 })
   .resize(800)
   .toFile(outputPath, 'jpeg', 85);
@@ -73,7 +77,8 @@ console.log('PASS: Image within maxPixels limit processed successfully');
 ```javascript
 // public-upload policy applies default maxPixels limit
 try {
-  await ImageEngine.fromPathAsync(largeInput)
+  const engine3 = await ImageEngine.fromPathAsync(largeInput);
+  await engine3
     .sanitize({ policy: 'public-upload' })
     .resize(2000)
     .toBuffer('webp', 80);
@@ -93,9 +98,10 @@ try {
 
 ```javascript
 // Explicitly set a high limit to allow large image
-const highLimitOut = '/tmp/lazy-image-verify-<timestamp>/outputs/high-limit.jpg';
+const highLimitOut = `${verifyDir}/outputs/high-limit.jpg`;
 
-await ImageEngine.fromPathAsync(largeInput)
+const engine4 = await ImageEngine.fromPathAsync(largeInput);
+await engine4
   .limits({ maxPixels: 30_000_000 }) // 30M pixels, above 25M
   .resize(2000)
   .toFile(highLimitOut, 'jpeg', 80);
@@ -106,7 +112,9 @@ console.log('PASS: Explicit high limit allows large image processing');
 **Run verification:**
 
 ```bash
-node /tmp/lazy-image-verify-<timestamp>/scripts/verify-limits.mjs > /tmp/lazy-image-verify-<timestamp>/evidence/resource-limits.txt 2>&1
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
+cd $(git rev-parse --show-toplevel)
+node "$VERIFY_DIR/scripts/verify-limits.mjs" > "$VERIFY_DIR/evidence/resource-limits.txt" 2>&1
 echo "Exit code: $?"
 ```
 

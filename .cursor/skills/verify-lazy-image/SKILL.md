@@ -14,8 +14,10 @@ lazy-image is a library, not a service, so there is no persistent process to kee
 **Prerequisites:**
 
 - Node.js 22+ installed and on PATH
-- Build toolchain: Rust 1.88+, cargo, and native build tools (gcc/clang on Linux/macOS, MSVC on Windows)
-- Working directory: repository root (`/workspace` or the lazy-image checkout)
+- Build toolchain: Rust 1.88+ (verify with `cargo --version`; if build fails with edition2024 errors, run `rustup update stable` to get current stable), cargo, nasm (required for AVIF/rav1e), and native build tools (gcc/clang on Linux/macOS, MSVC on Windows)
+- For security verification: exiftool (package `libimage-exiftool-perl` on Debian/Ubuntu)
+- Working directory: repository root (the lazy-image checkout)
+- Verification temp directory: Set `VERIFY_DIR` environment variable (default: `/tmp/lazy-image-verify-$(date +%s)`)
 
 **Build the native addon:**
 
@@ -37,6 +39,24 @@ node -e "const { ImageEngine } = require('./index'); console.log('loaded:', type
 ```
 
 Expected output: `loaded: function`
+
+**Post-build permission workaround:**
+
+If NAPI-RS post-build fails with `EACCES: permission denied, mkdtemp`, manually copy the native binary and generate metadata:
+
+```bash
+cp target/x86_64-unknown-linux-gnu/release/liblazy_image.so ./lazy-image.linux-x64-gnu.node
+node -e "
+const fs = require('fs');
+const crypto = require('crypto');
+const pkg = require('./package.json');
+const nodePath = './lazy-image.linux-x64-gnu.node';
+const sha256 = crypto.createHash('sha256').update(fs.readFileSync(nodePath)).digest('hex');
+fs.writeFileSync(nodePath + '.json', JSON.stringify({ version: pkg.version, sha256 }, null, 2));
+"
+```
+
+Adjust the platform suffix for your target (e.g., `darwin-arm64`, `win32-x64-msvc`).
 
 ## Doctor
 
@@ -85,7 +105,9 @@ const { ImageEngine, compileImage, inspectFile } = require('/workspace/index');
 
 ```bash
 # Create isolated temp directory
-export VERIFY_DIR="/tmp/lazy-image-verify-$(date +%s)"
+# Default: VERIFY_DIR=/tmp/lazy-image-verify-$(date +%s)
+# Override: export VERIFY_DIR=/path/to/your/verify-dir
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
 mkdir -p "$VERIFY_DIR"
 cd "$VERIFY_DIR"
 
@@ -228,11 +250,12 @@ Top-level features:
 ## Common issues
 
 **Native build fails:**
-- Check Rust version: `cargo --version` (need 1.88+)
+- Check Rust version: `cargo --version` (Cargo.toml declares 1.88+, but dependencies may require newer Rust for edition2024 support. If build fails, run `rustup update stable`)
+- Check NASM: `nasm --version` (required for AVIF/rav1e encoding)
 - Check Node.js version: `node --version` (need 22+)
-- On Linux: install `build-essential` or equivalent
-- On macOS: install Xcode Command Line Tools
-- On Windows: install Visual Studio Build Tools with C++ workload
+- On Linux: install `build-essential` and `nasm`
+- On macOS: install Xcode Command Line Tools and `nasm` via Homebrew
+- On Windows: install Visual Studio Build Tools with C++ workload and NASM
 
 **Addon fails to load:**
 - Run `node -e "require('./index')"` to see the exact error

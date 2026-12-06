@@ -23,7 +23,7 @@ Multi-width responsive image generation, srcset output, and placeholder/LQIP cre
 
 - Native addon built and loaded
 - Fixture: `test/fixtures/test_100KB_1057x1057.jpg`
-- Temp directory: `/tmp/lazy-image-verify-<timestamp>/outputs/`
+- Temp directory: `$VERIFY_DIR/outputs/`
 
 **Verify multi-width generation:**
 
@@ -31,13 +31,17 @@ Multi-width responsive image generation, srcset output, and placeholder/LQIP cre
 // File: verify-responsive.mjs
 import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
-const { ImageEngine, inspectFile } = require('/workspace/index');
+const { ImageEngine, inspectFile } = require('./index');
 
-const input = '/workspace/test/fixtures/test_100KB_1057x1057.jpg';
-const outputPattern = '/tmp/lazy-image-verify-<timestamp>/outputs/hero-{width}.webp';
+const repoRoot = process.cwd();
+const verifyDir = process.env.VERIFY_DIR || '/tmp/lazy-image-verify-' + Date.now();
+
+const input = `${repoRoot}/test/fixtures/test_100KB_1057x1057.jpg`;
+const outputPattern = `${verifyDir}/outputs/hero-{width}.webp`;
 const srcsetPattern = '/images/hero-{width}.webp';
 
-const result = await ImageEngine.fromPathAsync(input).toFilesResponsive(
+const engine1 = await ImageEngine.fromPathAsync(input);
+const result = await engine1.toFilesResponsive(
   outputPattern,
   { widths: [320, 640, 1024], format: 'webp', quality: 80 },
   srcsetPattern
@@ -53,7 +57,7 @@ assert.deepEqual(
 
 // Verify files exist
 for (const file of result.files) {
-  const filePath = `/tmp/lazy-image-verify-<timestamp>/outputs/hero-${file.width}.webp`;
+  const filePath = `${verifyDir}/outputs/hero-${file.width}.webp`;
   const stats = await stat(filePath);
   assert(stats.size > 0, `File ${filePath} should have content`);
   
@@ -74,7 +78,8 @@ console.log(`  srcset: ${result.srcset}`);
 **Verify placeholder generation:**
 
 ```javascript
-const placeholder = await ImageEngine.fromPathAsync(input).toPlaceholder();
+const engine2 = await ImageEngine.fromPathAsync(input);
+const placeholder = await engine2.toPlaceholder();
 
 assert.equal(placeholder.width, 16, 'Default placeholder width is 16');
 assert.equal(placeholder.height, 16, 'Default placeholder height is 16');
@@ -88,7 +93,8 @@ console.log(`  Size: ${placeholder.width}x${placeholder.height}, ${placeholder.b
 **Verify custom placeholder size:**
 
 ```javascript
-const largePlaceholder = await ImageEngine.fromPathAsync(input).toPlaceholder({ size: 32 });
+const engine3 = await ImageEngine.fromPathAsync(input);
+const largePlaceholder = await engine3.toPlaceholder({ size: 32 });
 
 assert.equal(largePlaceholder.width, 32, 'Custom placeholder width');
 assert.equal(largePlaceholder.height, 32, 'Custom placeholder height');
@@ -100,9 +106,9 @@ console.log('PASS: Custom placeholder size');
 **Verify compileImage integration:**
 
 ```javascript
-const { compileImage } = require('/workspace/index');
+const { compileImage } = require('./index');
 
-const compileOutput = '/tmp/lazy-image-verify-<timestamp>/outputs/compiled';
+const compileOutput = `${verifyDir}/outputs/compiled`;
 
 const manifest = await compileImage({
   inputPath: input,
@@ -138,7 +144,9 @@ console.log('PASS: compileImage responsive generation');
 **Run verification:**
 
 ```bash
-node /tmp/lazy-image-verify-<timestamp>/scripts/verify-responsive.mjs > /tmp/lazy-image-verify-<timestamp>/evidence/responsive-images.txt 2>&1
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
+cd $(git rev-parse --show-toplevel)
+node "$VERIFY_DIR/scripts/verify-responsive.mjs" > "$VERIFY_DIR/evidence/responsive-images.txt" 2>&1
 echo "Exit code: $?"
 ```
 

@@ -23,7 +23,7 @@ Command-line artifact generation with the `lazy-image compile` command. Users pr
 
 - Native addon built and loaded
 - Fixture available: `test/fixtures/test_100KB_1057x1057.jpg`
-- Temp directory: `/tmp/lazy-image-verify-<timestamp>/`
+- Temp directory: `$VERIFY_DIR/`
 
 **Verify successful compilation:**
 
@@ -31,7 +31,8 @@ Command-line artifact generation with the `lazy-image compile` command. Users pr
 # File: verify-cli.sh
 set -e
 
-VERIFY_DIR="/tmp/lazy-image-verify-$(date +%s)"
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
+REPO_ROOT=$(git rev-parse --show-toplevel)
 mkdir -p "$VERIFY_DIR"
 cd "$VERIFY_DIR"
 
@@ -45,10 +46,10 @@ cat > policy.json << 'EOF'
 EOF
 
 # Run CLI
-INPUT="/workspace/test/fixtures/test_100KB_1057x1057.jpg"
+INPUT="$REPO_ROOT/test/fixtures/test_100KB_1057x1057.jpg"
 OUTPUT_DIR="$VERIFY_DIR/cli-output"
 
-timeout 60s node /workspace/bin/lazy-image.js compile "$INPUT" \
+timeout 60s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
   --out-dir "$OUTPUT_DIR" \
   --policy policy.json > stdout.txt 2> stderr.txt
 
@@ -87,7 +88,7 @@ cat > invalid-policy.json << 'EOF'
 }
 EOF
 
-timeout 30s node /workspace/bin/lazy-image.js compile "$INPUT" \
+timeout 30s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
   --out-dir "$VERIFY_DIR/invalid-output" \
   --policy invalid-policy.json > invalid-stdout.txt 2> invalid-stderr.txt
 
@@ -112,7 +113,7 @@ echo "PASS: Invalid policy rejected"
 
 ```bash
 # Missing required --policy argument
-timeout 10s node /workspace/bin/lazy-image.js compile "$INPUT" \
+timeout 10s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
   --out-dir "$VERIFY_DIR/usage-output" > usage-stdout.txt 2> usage-stderr.txt
 
 USAGE_EXIT=$?
@@ -138,7 +139,7 @@ cat > placeholder-policy.json << 'EOF'
 }
 EOF
 
-timeout 60s node /workspace/bin/lazy-image.js compile "$INPUT" \
+timeout 60s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
   --out-dir "$VERIFY_DIR/placeholder-output" \
   --policy placeholder-policy.json > placeholder-stdout.txt 2> placeholder-stderr.txt
 
@@ -153,7 +154,8 @@ echo "PASS: Placeholder generation"
 **Run verification:**
 
 ```bash
-bash /tmp/lazy-image-verify-<timestamp>/scripts/verify-cli.sh > /tmp/lazy-image-verify-<timestamp>/evidence/cli-compile.txt 2>&1
+export VERIFY_DIR="${VERIFY_DIR:-/tmp/lazy-image-verify-$(date +%s)}"
+bash "$VERIFY_DIR/scripts/verify-cli.sh" > "$VERIFY_DIR/evidence/cli-compile.txt" 2>&1
 echo "Exit code: $?"
 ```
 
