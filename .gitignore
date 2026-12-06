@@ -25,6 +25,7 @@ Thumbs.db
 .idea/
 .vscode/
 .cursor/
+!.cursor/skills/
 .claude/
 *.swp
 *.swo
