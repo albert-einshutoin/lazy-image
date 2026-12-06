@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { check, expectError, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
+import { check, expectErrorCode, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 import { countMismatches, decodePng, isobmffBrands } from './lib/image-probe.mjs';
 
 const li = loadLazyImage();
-const { ImageEngine, inspectFile, inspect, getErrorCategory, ErrorCategory } = li;
+const { ImageEngine, inspectFile, inspect } = li;
 const out = outputDir('format-conversion');
 const jpegInput = fixture('test_100KB_1057x1057.jpg');
 const pngInput = fixture('test_100KB_1188x1188.png');
@@ -56,9 +56,7 @@ await check('JPEG quality 20 is accepted (valid range is 1-100)', async () => {
 
 await check('quality 0 and 101 are rejected with E400 (UserError)', async () => {
   for (const quality of [0, 101]) {
-    const err = await expectError(async () => (await fromJpeg()).toBuffer('jpeg', quality));
-    assert.equal(err.errorCode, 'E400', `quality ${quality}`);
-    assert.equal(getErrorCategory(err), ErrorCategory.UserError, `quality ${quality}`);
+    await expectErrorCode(async () => (await fromJpeg()).toBuffer('jpeg', quality), 'E400', 'UserError', `quality ${quality}`);
   }
 });
 
@@ -74,9 +72,7 @@ await check('supported formats: AVIF is output-only', async () => {
 });
 
 await check('decoding an AVIF input fails with E131 (CodecError)', async () => {
-  const err = await expectError(async () => (await ImageEngine.fromPathAsync(avifInput)).toBuffer('png'));
-  assert.equal(err.errorCode, 'E131');
-  assert.equal(getErrorCategory(err), ErrorCategory.CodecError);
+  await expectErrorCode(async () => (await ImageEngine.fromPathAsync(avifInput)).toBuffer('png'), 'E131', 'CodecError');
 });
 
 summary();

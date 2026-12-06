@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { check, expectError, fixture, loadLazyImage, outputDir, skip, summary } from './lib/harness.mjs';
+import { check, expectErrorCode, fixture, loadLazyImage, outputDir, skip, summary } from './lib/harness.mjs';
 import { exifGpsPointer, exifIfd0Entries, jpegExif, jpegIcc, jpegWithIcc, minimalIccProfile } from './lib/image-probe.mjs';
 
-const { ImageEngine, getErrorCategory, ErrorCategory } = loadLazyImage();
+const { ImageEngine } = loadLazyImage();
 const out = outputDir('security-defaults');
 const exifBuffer = readFileSync(fixture('test_with_exif.jpg'));
 const profile = minimalIccProfile();
@@ -70,13 +70,9 @@ await check('public-upload strips EXIF even with keepMetadata({ exif: true, stri
 });
 
 await check('public-upload limits cannot be loosened or disabled (E400, UserError)', async () => {
-  const loosen = await expectError(() => ImageEngine.from(exifBuffer).sanitize({ policy: 'public-upload' }).limits({ maxPixels: 50_000_000 }));
-  assert.equal(loosen.errorCode, 'E400');
-  assert.equal(getErrorCategory(loosen), ErrorCategory.UserError);
+  const loosen = await expectErrorCode(() => ImageEngine.from(exifBuffer).sanitize({ policy: 'public-upload' }).limits({ maxPixels: 50_000_000 }), 'E400', 'UserError');
   assert.match(loosen.message, /can only be tightened/);
-  const disable = await expectError(() => ImageEngine.from(exifBuffer).sanitize({ policy: 'public-upload' }).limits({ maxBytes: 0 }));
-  assert.equal(disable.errorCode, 'E400');
-  assert.equal(getErrorCategory(disable), ErrorCategory.UserError);
+  const disable = await expectErrorCode(() => ImageEngine.from(exifBuffer).sanitize({ policy: 'public-upload' }).limits({ maxBytes: 0 }), 'E400', 'UserError');
   assert.match(disable.message, /cannot be disabled/);
 });
 
@@ -86,9 +82,7 @@ await check('strict strips EXIF even with keepMetadata({ exif: true })', async (
 });
 
 await check('strict rejects an embedded ICC profile with E123 (ResourceLimit)', async () => {
-  const err = await expectError(() => ImageEngine.from(iccBuffer).sanitize({ policy: 'strict' }).toBuffer('jpeg', 85));
-  assert.equal(err.errorCode, 'E123');
-  assert.equal(getErrorCategory(err), ErrorCategory.ResourceLimit);
+  const err = await expectErrorCode(() => ImageEngine.from(iccBuffer).sanitize({ policy: 'strict' }).toBuffer('jpeg', 85), 'E123', 'ResourceLimit');
   assert.match(err.message, /ICC/);
 });
 

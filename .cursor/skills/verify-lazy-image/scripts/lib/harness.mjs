@@ -57,14 +57,35 @@ export async function check(name, fn) {
   }
 }
 
-/** Expect `fn` to reject/throw; return the error for further assertions. */
-export async function expectError(fn) {
+async function catchError(fn) {
   try {
     await fn();
   } catch (error) {
     return error;
   }
   throw new Error('Expected an error, but the call succeeded');
+}
+
+/**
+ * The only way scripts assert a thrown lazy-image error: `fn` must throw or
+ * reject with `err.errorCode === code` AND `getErrorCategory(err)` equal to
+ * `ErrorCategory[category]` ('UserError' | 'CodecError' | 'ResourceLimit' |
+ * 'InternalBug'). Returns the error for extra assertions (e.g. the message).
+ */
+export async function expectErrorCode(fn, code, category, label = '') {
+  const { getErrorCategory, ErrorCategory } = loadLazyImage();
+  const expected = ErrorCategory[category];
+  if (typeof expected !== 'number') throw new Error(`unknown ErrorCategory name: ${category}`);
+  const error = await catchError(fn);
+  const where = label ? ` (${label})` : '';
+  if (error.errorCode !== code) {
+    throw new Error(`expected errorCode ${code}${where}, got ${error.errorCode}: ${error.message}`);
+  }
+  const actual = getErrorCategory(error);
+  if (actual !== expected) {
+    throw new Error(`expected ${code} category ${category} (${expected})${where}, got ${actual}`);
+  }
+  return error;
 }
 
 export function summary() {

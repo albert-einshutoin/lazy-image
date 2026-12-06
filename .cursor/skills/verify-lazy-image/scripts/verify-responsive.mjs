@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { check, expectError, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
+import { check, expectErrorCode, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 
-const { ImageEngine, compileImage, inspect, inspectFile, getErrorCategory, ErrorCategory } = loadLazyImage();
+const { ImageEngine, compileImage, inspect, inspectFile } = loadLazyImage();
 const out = outputDir('responsive-images');
 const input = fixture('test_100KB_1057x1057.jpg');
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -72,9 +72,7 @@ await check('compileImage writes the artifacts, placeholder and manifest it repo
 await check('compileImage with widths [] fails with E400 and publishes nothing', async () => {
   const dir = path.join(out, 'compiled-empty');
   rmSync(dir, { recursive: true, force: true });
-  const err = await expectError(() => compileImage({ inputPath: input, outputDir: dir, policy: { widths: [] } }));
-  assert.equal(err.errorCode, 'E400');
-  assert.equal(getErrorCategory(err), ErrorCategory.UserError);
+  await expectErrorCode(() => compileImage({ inputPath: input, outputDir: dir, policy: { widths: [] } }), 'E400', 'UserError');
   assert.ok(!existsSync(dir), 'output directory was created');
 });
 

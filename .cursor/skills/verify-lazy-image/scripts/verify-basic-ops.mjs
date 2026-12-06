@@ -4,10 +4,10 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { check, expectError, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
+import { check, expectErrorCode, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 import { countMismatches, decodePng, hasColor, isGrayscale } from './lib/image-probe.mjs';
 
-const { ImageEngine, inspectFile, getErrorCategory, ErrorCategory } = loadLazyImage();
+const { ImageEngine, inspectFile } = loadLazyImage();
 const out = outputDir('basic-operations');
 const jpegInput = fixture('test_100KB_1057x1057.jpg');
 const pngInput = fixture('test_100KB_1188x1188.png');
@@ -42,9 +42,7 @@ await check('crop returns the exact source region (pixel-equal)', async () => {
 });
 
 await check('crop out of bounds is rejected with E200 (UserError)', async () => {
-  const err = await expectError(async () => (await engine()).crop(1000, 1000, 400, 400).toBuffer('png'));
-  assert.equal(err.errorCode, 'E200');
-  assert.equal(getErrorCategory(err), ErrorCategory.UserError);
+  await expectErrorCode(async () => (await engine()).crop(1000, 1000, 400, 400).toBuffer('png'), 'E200', 'UserError');
 });
 
 await check('rotate 90 swaps dimensions and turns pixels clockwise', async () => {
@@ -60,9 +58,7 @@ await check('rotate 180 maps every pixel to the opposite corner', async () => {
 });
 
 await check('rotate 45 is rejected with E202 (UserError)', async () => {
-  const err = await expectError(async () => (await engine()).rotate(45).toBuffer('png'));
-  assert.equal(err.errorCode, 'E202');
-  assert.equal(getErrorCategory(err), ErrorCategory.UserError);
+  await expectErrorCode(async () => (await engine()).rotate(45).toBuffer('png'), 'E202', 'UserError');
 });
 
 await check('flipH mirrors pixels left-right', async () => {

@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { check, expectError, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
+import { check, expectErrorCode, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 
-const { ImageEngine, inspect, inspectFile, getErrorCategory, ErrorCategory } = loadLazyImage();
+const { ImageEngine, inspect, inspectFile } = loadLazyImage();
 const out = outputDir('inspection');
 const jpeg = fixture('test_100KB_1057x1057.jpg');
 const png = fixture('test_100KB_1188x1188.png');
@@ -29,8 +29,7 @@ await check('inspect and inspectFile read size from the header alone (first 4 Ki
   const head = readFileSync(fixture('test_3.2MB_5000x5000.jpg')).subarray(0, HEADER_BYTES);
   const headFile = path.join(out, 'header-only.jpg');
   writeFileSync(headFile, head);
-  const decodeErr = await expectError(async () => ImageEngine.from(head).toBuffer('png'));
-  assert.equal(decodeErr.errorCode, 'E131', 'truncated bytes must not be decodable');
+  await expectErrorCode(async () => ImageEngine.from(head).toBuffer('png'), 'E131', 'CodecError', 'truncated bytes must not be decodable');
   for (const meta of [inspect(head), inspectFile(headFile)]) {
     assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 5000, 5000]);
   }
@@ -52,25 +51,19 @@ await check('inspectFile reports EXIF orientation 6 for test_with_exif.jpg', asy
 });
 
 await check('inspect of non-image bytes fails with E131 (CodecError)', async () => {
-  const err = await expectError(() => inspect(Buffer.from('not an image')));
-  assert.equal(err.errorCode, 'E131');
-  assert.equal(getErrorCategory(err), ErrorCategory.CodecError);
+  await expectErrorCode(() => inspect(Buffer.from('not an image')), 'E131', 'CodecError');
 });
 
 await check('inspectFile of AVIF and GIF fails with E111 (CodecError)', async () => {
   const gif = path.join(out, 'tiny.gif');
   writeFileSync(gif, Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
   for (const file of [fixture('test_95KB.avif'), gif]) {
-    const err = await expectError(() => inspectFile(file));
-    assert.equal(err.errorCode, 'E111', file);
-    assert.equal(getErrorCategory(err), ErrorCategory.CodecError, file);
+    await expectErrorCode(() => inspectFile(file), 'E111', 'CodecError', file);
   }
 });
 
 await check('inspectFile of a missing path fails with E101 (ResourceLimit)', async () => {
-  const err = await expectError(() => inspectFile(path.join(out, 'does-not-exist.jpg')));
-  assert.equal(err.errorCode, 'E101');
-  assert.equal(getErrorCategory(err), ErrorCategory.ResourceLimit);
+  await expectErrorCode(() => inspectFile(path.join(out, 'does-not-exist.jpg')), 'E101', 'ResourceLimit');
 });
 
 summary();

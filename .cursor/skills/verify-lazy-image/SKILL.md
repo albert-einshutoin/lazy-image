@@ -108,7 +108,7 @@ Builds leave `lazy-image.<platform>.node(.json)` and `target/` in the workspace 
 
 ## Helpers
 
-- `scripts/lib/harness.mjs` — loads the addon from the repo root (`createRequire`), `check()` / `skip()` / `expectError()` / `summary()`, and `outputDir()` under `$VERIFY_DIR`.
+- `scripts/lib/harness.mjs` — loads the addon from the repo root (`createRequire`), `check()` / `skip()` / `expectErrorCode(fn, code, category)` (the only exported error assertion; it requires both) / `summary()`, and `outputDir()` under `$VERIFY_DIR`.
 - `scripts/lib/image-probe.mjs` — dependency-free byte probes used to check results independently of lazy-image: PNG decoder (including palette output), pixel comparison, JPEG EXIF/GPS/ICC parsing, ICC-test-input builder, ISOBMFF brand reader.
 - `scripts/verify-*.mjs`, `scripts/verify-cli.sh` — one script per feature.
 
