@@ -604,9 +604,8 @@ jobs:
             echo "Failed to locate ASan runtime"
             exit 1
           fi
-          export LD_PRELOAD="$ASAN_RT${LD_PRELOAD:+:$LD_PRELOAD}"
-          /bin/mkdir -p artifacts/reliability
-          npm run test:stress:napi -- \
+          mkdir -p artifacts/reliability
+          LD_PRELOAD="$ASAN_RT${LD_PRELOAD:+:$LD_PRELOAD}" npm run test:stress:napi -- \
             --iterations 10 \
             --malformed-rounds 10 \
             --target-bytes-rounds 5 \
