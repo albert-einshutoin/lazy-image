@@ -81,4 +81,4 @@ All of these must hold:
 
 If all hold: squash merge pinned to the verified head SHA, with the owner's explicit approval for each merge. If any is missing: keep the PR draft, report what is missing, and ask the owner. Never auto-merge because time has passed.
 
-For lazy-image, `.github/workflows/CI.yml` does not run on pull requests; it runs only on pushes to `main`, `release/**`, and `v*` tags, on its schedule, and on manual dispatch. Until a way to check condition 2 for PRs is decided, treat condition 2 as unconfirmed for every lazy-image PR.
+For lazy-image, `.github/workflows/CI.yml` has no `pull_request` trigger, so it does not run on PRs. Until the way to confirm condition 2 is decided (a PR-triggered path, or who runs it manually), treat condition 2 as unconfirmed for PRs in this repo.
