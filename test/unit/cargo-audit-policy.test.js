@@ -39,7 +39,7 @@ test('audits root and fuzz lockfiles with lockfile-scoped exceptions', () => {
   assert.ok(commands.every(({ args }) => args.includes('unsound')))
   assert.deepEqual(
     commands[0].args.filter((argument) => argument.startsWith('RUSTSEC-')),
-    ['RUSTSEC-2024-0436', 'RUSTSEC-2026-0441'],
+    ['RUSTSEC-2024-0436'],
   )
   assert.deepEqual(
     commands[1].args.filter((argument) => argument.startsWith('RUSTSEC-')),

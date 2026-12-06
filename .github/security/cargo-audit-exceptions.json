@@ -10,17 +10,6 @@
       "upstream": "https://github.com/xiph/rav1e/issues/3418",
       "reviewBy": "2027-01-20",
       "lockfiles": ["Cargo.lock", "fuzz/Cargo.lock"]
-    },
-    {
-      "advisory": "RUSTSEC-2026-0441",
-      "package": "pin-utils",
-      "reason": "Reviewed 2026-12-06: pin-utils 0.1.0 is pulled in through napi → futures 0.3.31 → futures-util 0.3.31. The futures crate is maintained; futures-util 0.3.31 is the latest version, and no 0.4 or 1.0 release that removes pin-utils exists yet.",
-      "impact": "This is an unmaintained utility crate warning, not a known vulnerability. pin-utils provides only pin-projection helpers used by futures-util at compile time. The advisory notes no security issues; it is marked unmaintained because the functionality moved to std::pin.",
-      "remediation": "Remove this exception when futures removes pin-utils (futures 0.4 or 1.0) or when an alternative NAPI runtime that avoids futures becomes available. Monitor https://github.com/rust-lang/futures-rs for releases.",
-      "owner": "lazy-image maintainers",
-      "upstream": "https://github.com/rust-lang/futures-rs/issues/2834",
-      "reviewBy": "2027-06-06",
-      "lockfiles": ["Cargo.lock"]
     }
   ]
 }
