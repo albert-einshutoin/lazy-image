@@ -48,17 +48,32 @@ const outputStripped = `${verifyDir}/outputs/stripped.jpg`;
 const engine1 = await ImageEngine.fromPathAsync(input);
 await engine1.resize(800).toFile(outputStripped, 'jpeg', 85);
 
-// Check if EXIF is present (using exiftool or exif command if available)
+// Check if EXIF is present (using exiftool)
+// IMPORTANT: This check requires exiftool. If missing, it's a SKIP/FAIL, not a PASS.
+let exifVerified = false;
 try {
-  const exifCheck = execSync(`exiftool "${outputStripped}" | grep -i "exif" || echo "NO_EXIF"`, { encoding: 'utf8' });
+  // First check if exiftool is available
+  execSync('which exiftool', { encoding: 'utf8' });
   
-  if (exifCheck.includes('NO_EXIF') || exifCheck.trim() === '') {
+  // Run exiftool and check for EXIF data
+  const exifCheck = execSync(`exiftool "${outputStripped}"`, { encoding: 'utf8' });
+  
+  // If exiftool succeeds but no EXIF is found, that's a PASS
+  if (!exifCheck.includes('EXIF') || exifCheck.includes('No EXIF data found')) {
     console.log('PASS: Default metadata stripping (EXIF removed)');
+    exifVerified = true;
   } else {
-    console.log('SKIP: Cannot verify EXIF stripping (exiftool not available or EXIF still present)');
+    console.log('FAIL: EXIF data still present after stripping');
+    process.exit(1);
   }
 } catch (err) {
-  console.log('SKIP: exiftool not available for EXIF verification');
+  if (err.message && err.message.includes('which exiftool')) {
+    console.log('SKIP: exiftool not available for EXIF verification');
+    console.log('  Install: sudo apt install libimage-exiftool-perl (Debian/Ubuntu)');
+  } else {
+    console.log('FAIL: exiftool execution failed:', err.message);
+    process.exit(1);
+  }
 }
 ```
 

@@ -88,14 +88,16 @@ cat > invalid-policy.json << 'EOF'
 }
 EOF
 
+# Temporarily disable set -e to capture exit code
+set +e
 timeout 30s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
   --out-dir "$VERIFY_DIR/invalid-output" \
   --policy invalid-policy.json > invalid-stdout.txt 2> invalid-stderr.txt
-
 INVALID_EXIT=$?
+set -e
 
 # Should exit with code 1 (operation failure)
-test $INVALID_EXIT -eq 1 || { echo "FAIL: Expected exit 1 for invalid policy"; exit 1; }
+test $INVALID_EXIT -eq 1 || { echo "FAIL: Expected exit 1 for invalid policy, got $INVALID_EXIT"; exit 1; }
 
 # Stdout should be empty
 test ! -s invalid-stdout.txt || { echo "FAIL: stdout should be empty on error"; exit 1; }
@@ -113,13 +115,15 @@ echo "PASS: Invalid policy rejected"
 
 ```bash
 # Missing required --policy argument
+# Temporarily disable set -e to capture exit code
+set +e
 timeout 10s node "$REPO_ROOT/bin/lazy-image.js" compile "$INPUT" \
   --out-dir "$VERIFY_DIR/usage-output" > usage-stdout.txt 2> usage-stderr.txt
-
 USAGE_EXIT=$?
+set -e
 
 # Should exit with code 2 (usage error)
-test $USAGE_EXIT -eq 2 || { echo "FAIL: Expected exit 2 for usage error"; exit 1; }
+test $USAGE_EXIT -eq 2 || { echo "FAIL: Expected exit 2 for usage error, got $USAGE_EXIT"; exit 1; }
 
 # Stderr should contain usage message
 grep -q "Usage:" usage-stderr.txt || { echo "FAIL: Expected usage message"; exit 1; }
