@@ -11,6 +11,7 @@ const { ImageEngine, inspectFile, getErrorCategory, ErrorCategory } = loadLazyIm
 const out = outputDir('basic-operations');
 const jpegInput = fixture('test_100KB_1057x1057.jpg');
 const pngInput = fixture('test_100KB_1188x1188.png');
+const wideInput = fixture('test_38kb_input.jpg'); // 1250x937
 const source = decodePng(readFileSync(pngInput));
 
 // Non-square region so a 90° rotation must swap width and height.
@@ -19,11 +20,13 @@ const engine = () => ImageEngine.fromPathAsync(pngInput);
 const regionPng = async (chain) => decodePng(await chain((await engine()).crop(REGION.x, REGION.y, REGION.width, REGION.height)).toBuffer('png'));
 const region = await regionPng((e) => e);
 
-await check('resize keeps aspect ratio (1057x1057 -> 800x800 JPEG)', async () => {
+await check('resize keeps aspect ratio (1250x937 -> 800x600 JPEG)', async () => {
+  const src = inspectFile(wideInput);
+  assert.deepEqual([src.width, src.height], [1250, 937], 'input must be non-square');
   const file = path.join(out, 'resized.jpg');
-  await (await ImageEngine.fromPathAsync(jpegInput)).resize(800).toFile(file, 'jpeg', 85);
+  await (await ImageEngine.fromPathAsync(wideInput)).resize(800).toFile(file, 'jpeg', 85);
   const meta = inspectFile(file);
-  assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 800, 800]);
+  assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 800, Math.round((937 * 800) / 1250)]);
 });
 
 await check('resize fill forces exact box (600x300)', async () => {
@@ -82,12 +85,32 @@ await check('grayscale removes all color (R=G=B for every pixel)', async () => {
   assert.ok(isGrayscale(gray), 'output still has colored pixels');
 });
 
-await check('chained resize -> crop -> rotate 90 -> grayscale', async () => {
-  const file = path.join(out, 'chained.png');
-  await (await ImageEngine.fromPathAsync(jpegInput)).resize(800).crop(100, 100, 400, 300).rotate(90).grayscale().toFile(file, 'png');
-  const result = decodePng(readFileSync(file));
-  assert.deepEqual([result.width, result.height], [300, 400]);
-  assert.ok(isGrayscale(result), 'chained output still has colored pixels');
+// Chain on the lossless PNG. Each step is checked against references built with
+// separate calls: the output must equal (resize -> grayscale) of the source,
+// cropped at CHAIN_CROP and turned 90° clockwise, pixel for pixel.
+const CHAIN_WIDTH = 594; // 1188 / 2
+const CHAIN_CROP = { x: 100, y: 50, width: 300, height: 200 };
+await check('chained resize -> crop -> rotate 90 -> grayscale applies every step', async () => {
+  const run = async (chain) => decodePng(await chain(await engine()).toBuffer('png'));
+  const chained = await run((e) => e.resize(CHAIN_WIDTH).crop(CHAIN_CROP.x, CHAIN_CROP.y, CHAIN_CROP.width, CHAIN_CROP.height).rotate(90).grayscale());
+  const resizedGray = await run((e) => e.resize(CHAIN_WIDTH).grayscale());
+  const fullGray = await run((e) => e.grayscale());
+  const resizedColor = await run((e) => e.resize(CHAIN_WIDTH));
+  assert.deepEqual([resizedGray.width, resizedGray.height], [CHAIN_WIDTH, CHAIN_WIDTH]);
+  // rotate: dimensions swap; crop: size equals the crop box.
+  assert.deepEqual([chained.width, chained.height], [CHAIN_CROP.height, CHAIN_CROP.width]);
+  // out(x, y) = cropped(y, H-1-x), cropped(u, v) = resized(u + cx, v + cy)
+  const map = (x, y) => [y + CHAIN_CROP.x, CHAIN_CROP.height - 1 - x + CHAIN_CROP.y];
+  assert.equal(countMismatches(chained, resizedGray, map), 0, 'chained output differs from crop+rotate of resize+grayscale');
+  // Guards: each alternative must give a different image, so the match above
+  // proves resize, the crop offset, the rotation and grayscale all took effect.
+  assert.notEqual(countMismatches(chained, fullGray, map), 0, 'resize had no visible effect at the crop');
+  assert.notEqual(countMismatches(chained, resizedGray, (x, y) => [y, CHAIN_CROP.height - 1 - x]), 0, 'crop offset had no visible effect');
+  const counterClockwise = (x, y) => [CHAIN_CROP.width - 1 - y + CHAIN_CROP.x, x + CHAIN_CROP.y];
+  assert.notEqual(countMismatches(chained, resizedGray, counterClockwise), 0, 'rotation direction is not distinguishable');
+  assert.ok(isGrayscale(chained), 'chained output still has colored pixels');
+  assert.ok(hasColor(resizedColor), 'resized source must contain color for the grayscale step to mean anything');
+  return `${chained.width}x${chained.height}, every pixel equals the step-by-step reference`;
 });
 
 summary();

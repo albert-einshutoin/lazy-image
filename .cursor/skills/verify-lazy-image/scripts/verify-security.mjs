@@ -69,12 +69,14 @@ await check('public-upload strips EXIF even with keepMetadata({ exif: true, stri
   assert.equal(jpegExif(data), null);
 });
 
-await check('public-upload limits cannot be loosened or disabled (E400)', async () => {
+await check('public-upload limits cannot be loosened or disabled (E400, UserError)', async () => {
   const loosen = await expectError(() => ImageEngine.from(exifBuffer).sanitize({ policy: 'public-upload' }).limits({ maxPixels: 50_000_000 }));
   assert.equal(loosen.errorCode, 'E400');
+  assert.equal(getErrorCategory(loosen), ErrorCategory.UserError);
   assert.match(loosen.message, /can only be tightened/);
   const disable = await expectError(() => ImageEngine.from(exifBuffer).sanitize({ policy: 'public-upload' }).limits({ maxBytes: 0 }));
   assert.equal(disable.errorCode, 'E400');
+  assert.equal(getErrorCategory(disable), ErrorCategory.UserError);
   assert.match(disable.message, /cannot be disabled/);
 });
 
@@ -92,7 +94,9 @@ await check('strict rejects an embedded ICC profile with E123 (ResourceLimit)', 
 
 await check('exiftool cross-check of GPS retention (optional tool)', async () => {
   const probe = spawnSync('exiftool', ['-ver'], { encoding: 'utf8' });
-  if (probe.error) return skip('exiftool not installed');
+  if (probe.error?.code === 'ENOENT') return skip('exiftool not installed');
+  if (probe.error) throw new Error(`exiftool is installed but could not be launched: ${probe.error.code ?? ''} ${probe.error.message}`);
+  assert.equal(probe.status, 0, `exiftool -ver exited ${probe.status}: ${probe.stderr}`);
   const result = spawnSync('exiftool', ['-j', '-GPS:all', path.join(out, 'gps-kept.jpg')], { encoding: 'utf8' });
   assert.equal(result.status, 0, `exiftool failed: ${result.stderr}`);
   const [tags] = JSON.parse(result.stdout);

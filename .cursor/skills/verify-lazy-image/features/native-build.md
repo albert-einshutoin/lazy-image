@@ -5,10 +5,10 @@
 ## Sub-features
 
 - `build-exit` — `npm run build` exits 0
-- `build-loader-unchanged` — tracked `index.js` / `index.d.ts` are non-empty and unchanged
+- `build-loader-unchanged` — tracked `index.js` / `index.d.ts` are non-empty and have no staged or unstaged changes vs `HEAD`
 - `build-binary` — the `.node` file is a native library (Mach-O / ELF / PE) and `.node.json` matches it
 - `build-load` — the addon loads, exposes the public API and `version()` equals `package.json`
-- `build-decode` — the loaded addon decodes a real fixture
+- `build-decode` — the loaded addon decodes the PNG fixture and re-encodes it to PNG with every RGB pixel equal to an independent decode
 
 ## User entry points
 
@@ -27,10 +27,11 @@ The script runs the build itself (bounded to 30 minutes), writes the log to `$VE
 
 ```
 PASS: npm run build exits 0
-PASS: tracked index.js and index.d.ts are non-empty and unchanged vs git
+PASS: tracked index.js and index.d.ts are non-empty and unchanged vs HEAD (staged or not)
 PASS: platform .node binary is a native library and its .json sha256/version match
 PASS: addon loads and exposes the public API
-PASS: addon decodes a real fixture (inspectFile -> 1057x1057 jpeg)
+PASS: addon decodes and re-encodes real pixels (PNG fixture round-trip is pixel-equal)
+  1188x1188, every RGB pixel equal
 SUMMARY: 5 pass, 0 fail, 0 skip
 ```
 
@@ -38,7 +39,7 @@ If the build fails, every later check prints `FAIL ... build did not succeed`; r
 
 ## Gotchas
 
-- **Never delete `index.js` / `index.d.ts`.** They are tracked loader files, not build outputs. A dirty `git diff` on them after a build is a FAIL.
+- **Never delete `index.js` / `index.d.ts`.** They are tracked loader files, not build outputs. Any difference from `HEAD` (`git status --porcelain`, so staged-only edits count) is a FAIL.
 - **Sizes vary by platform and toolchain.** Observed on macOS arm64: `index.js` ≈ 1.6 KB, `index.d.ts` ≈ 31 KB, `lazy-image.darwin-arm64.node` ≈ 7.5 MiB. Do not treat these as pass/fail thresholds; the script prints the actual `.node` size.
 - **macOS 27 SDK link failure.** If linking fails with the macOS 27.0 SDK, point `SDKROOT` at an older installed SDK, for example `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, and rerun. The script passes the environment through unchanged.
 - **Linux binary names** (`linux-<arch>-gnu|musl`) are not resolved by the binary check; on Linux that check FAILs with a message to inspect `lazy-image.linux-*.node` manually.

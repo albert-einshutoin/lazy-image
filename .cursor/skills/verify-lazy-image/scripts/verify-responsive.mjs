@@ -27,19 +27,29 @@ await check('toFilesResponsive writes one file per width, in input order', async
   return `srcset: ${result.srcset}`;
 });
 
-await check('toPlaceholder() returns a 16x16 WebP data URL under 1 KB', async () => {
+// Decode the data URL ourselves; the returned width/height/bytes fields are not trusted.
+const placeholderImage = (p) => {
+  const [header, base64] = p.dataUrl.split(',');
+  assert.equal(header, 'data:image/webp;base64');
+  const data = Buffer.from(base64, 'base64');
+  return { data, meta: inspect(data) };
+};
+
+await check('toPlaceholder() returns a 16x16 WebP data URL whose image is under 1 KB', async () => {
   const p = await (await ImageEngine.fromPathAsync(input)).toPlaceholder();
-  assert.deepEqual([p.width, p.height], [16, 16]);
-  assert.ok(p.bytes < 1024, `${p.bytes} bytes`);
-  assert.ok(p.dataUrl.startsWith('data:image/webp;base64,'));
-  const decoded = inspect(Buffer.from(p.dataUrl.split(',')[1], 'base64'));
-  assert.deepEqual([decoded.format, decoded.width, decoded.height], ['webp', 16, 16]);
-  return `${p.bytes} bytes`;
+  const { data, meta } = placeholderImage(p);
+  assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 16, 16]);
+  assert.ok(data.length < 1024, `${data.length} decoded bytes`);
+  assert.deepEqual([p.width, p.height, p.bytes], [16, 16, data.length], 'returned fields disagree with the data URL');
+  return `${data.length} image bytes, data URL ${p.dataUrl.length} chars`;
 });
 
-await check('toPlaceholder({ size: 32 }) returns a 32x32 WebP', async () => {
+await check('toPlaceholder({ size: 32 }) returns a 32x32 WebP (decoded from the data URL)', async () => {
   const p = await (await ImageEngine.fromPathAsync(input)).toPlaceholder({ size: 32 });
-  assert.deepEqual([p.width, p.height], [32, 32]);
+  const { data, meta } = placeholderImage(p);
+  assert.deepEqual([meta.format, meta.width, meta.height], ['webp', 32, 32]);
+  assert.deepEqual([p.width, p.height, p.bytes], [32, 32, data.length], 'returned fields disagree with the data URL');
+  return `${data.length} image bytes`;
 });
 
 await check('compileImage writes the artifacts, placeholder and manifest it reports', async () => {
@@ -53,7 +63,8 @@ await check('compileImage writes the artifacts, placeholder and manifest it repo
     assert.equal(sha256(file), artifact.sha256, artifact.path);
     assert.equal(inspectFile(file).width, artifact.width, artifact.path);
   }
-  assert.ok(existsSync(path.join(dir, 'manifest.json')), 'manifest.json missing');
+  const onDisk = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  assert.deepEqual(onDisk, manifest, 'manifest.json on disk differs from the returned manifest');
   assert.equal(sha256(path.join(dir, manifest.placeholder.path)), manifest.placeholder.sha256);
   assert.deepEqual([manifest.metadata.exif, manifest.metadata.gps], ['stripped', 'stripped']);
 });

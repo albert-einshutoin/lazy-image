@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { check, fixture, loadLazyImage, repoRoot, summary } from './lib/harness.mjs';
+import { countMismatches, decodePng, hasColor } from './lib/image-probe.mjs';
 
 const BUILD_TIMEOUT_MS = 30 * 60 * 1000;
 if (!process.env.VERIFY_DIR) throw new Error('VERIFY_DIR is not set; export it before running (see SKILL.md)');
@@ -28,11 +29,14 @@ await check('npm run build exits 0', async () => {
 
 const requireBuild = () => assert.ok(built, 'build did not succeed');
 
-await check('tracked index.js and index.d.ts are non-empty and unchanged vs git', async () => {
+await check('tracked index.js and index.d.ts are non-empty and unchanged vs HEAD (staged or not)', async () => {
   requireBuild();
   for (const file of ['index.js', 'index.d.ts']) assert.ok(statSync(path.join(repoRoot, file)).size > 0, `${file} empty`);
-  const diff = spawnSync('git', ['diff', '--quiet', '--', 'index.js', 'index.d.ts'], { cwd: repoRoot });
-  assert.equal(diff.status, 0, 'git diff reports changes to index.js / index.d.ts');
+  // `git status --porcelain` compares the index and the working tree with HEAD,
+  // so staged-only, unstaged and deleted changes all count.
+  const status = spawnSync('git', ['status', '--porcelain', '--', 'index.js', 'index.d.ts'], { cwd: repoRoot, encoding: 'utf8' });
+  assert.equal(status.status, 0, `git status failed: ${status.stderr}`);
+  assert.equal(status.stdout, '', `index.js / index.d.ts differ from HEAD:\n${status.stdout}`);
 });
 
 const platform = process.platform === 'darwin' ? `darwin-${process.arch}`
@@ -62,10 +66,16 @@ await check('addon loads and exposes the public API', async () => {
   assert.equal(li.version(), pkg.version);
 });
 
-await check('addon decodes a real fixture (inspectFile -> 1057x1057 jpeg)', async () => {
+await check('addon decodes and re-encodes real pixels (PNG fixture round-trip is pixel-equal)', async () => {
   requireBuild();
-  const meta = loadLazyImage().inspectFile(fixture('test_100KB_1057x1057.jpg'));
-  assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 1057, 1057]);
+  const input = fixture('test_100KB_1188x1188.png');
+  const source = decodePng(readFileSync(input));
+  assert.ok(hasColor(source), 'fixture must contain color for a pixel comparison to mean anything');
+  const { ImageEngine } = loadLazyImage();
+  const output = decodePng(await (await ImageEngine.fromPathAsync(input)).toBuffer('png'));
+  assert.deepEqual([output.width, output.height], [source.width, source.height]);
+  assert.equal(countMismatches(output, source, (x, y) => [x, y]), 0, 'decoded pixels differ from the source');
+  return `${output.width}x${output.height}, every RGB pixel equal`;
 });
 
 summary();

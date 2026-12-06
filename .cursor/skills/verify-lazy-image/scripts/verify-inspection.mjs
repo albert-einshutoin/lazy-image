@@ -1,14 +1,15 @@
-// Inspection: header-only metadata via inspect(buffer) and inspectFile(path),
+// Inspection: metadata from the header via inspect(buffer) and inspectFile(path),
 // including EXIF orientation and the error codes for bad input.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { check, expectError, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 
-const { inspect, inspectFile, getErrorCategory, ErrorCategory } = loadLazyImage();
+const { ImageEngine, inspect, inspectFile, getErrorCategory, ErrorCategory } = loadLazyImage();
 const out = outputDir('inspection');
 const jpeg = fixture('test_100KB_1057x1057.jpg');
 const png = fixture('test_100KB_1188x1188.png');
+const HEADER_BYTES = 4096;
 
 await check('inspectFile reads JPEG and PNG dimensions and format', async () => {
   const j = inspectFile(jpeg);
@@ -22,7 +23,21 @@ await check('inspect(buffer) returns the same result as inspectFile(path)', asyn
   assert.deepEqual(inspect(readFileSync(jpeg)), inspectFile(jpeg));
 });
 
-await check('inspectFile is header-only fast (< 5 ms average over 100 calls)', async () => {
+await check('inspect and inspectFile read size from the header alone (first 4 KiB of a 5000x5000 JPEG)', async () => {
+  // The truncated bytes hold the JPEG header but almost none of the pixel data:
+  // decoding them must fail, while inspection still reports the full size.
+  const head = readFileSync(fixture('test_3.2MB_5000x5000.jpg')).subarray(0, HEADER_BYTES);
+  const headFile = path.join(out, 'header-only.jpg');
+  writeFileSync(headFile, head);
+  const decodeErr = await expectError(async () => ImageEngine.from(head).toBuffer('png'));
+  assert.equal(decodeErr.errorCode, 'E131', 'truncated bytes must not be decodable');
+  for (const meta of [inspect(head), inspectFile(headFile)]) {
+    assert.deepEqual([meta.format, meta.width, meta.height], ['jpeg', 5000, 5000]);
+  }
+  return `${HEADER_BYTES} of 3.2 MB read; pixel decode of the same bytes fails with E131`;
+});
+
+await check('inspectFile averages < 5 ms per call over 100 calls', async () => {
   const start = process.hrtime.bigint();
   for (let i = 0; i < 100; i++) inspectFile(jpeg);
   const avgMs = Number(process.hrtime.bigint() - start) / 1e6 / 100;
@@ -52,9 +67,10 @@ await check('inspectFile of AVIF and GIF fails with E111 (CodecError)', async ()
   }
 });
 
-await check('inspectFile of a missing path fails with E101', async () => {
+await check('inspectFile of a missing path fails with E101 (ResourceLimit)', async () => {
   const err = await expectError(() => inspectFile(path.join(out, 'does-not-exist.jpg')));
   assert.equal(err.errorCode, 'E101');
+  assert.equal(getErrorCategory(err), ErrorCategory.ResourceLimit);
 });
 
 summary();

@@ -111,9 +111,11 @@ run_cli badjson compile "$INPUT" --out-dir "$WORK/out-bad" --policy "$WORK/polic
 why=""
 if [ "$CODE" -ne 2 ]; then why="expected exit 2, got $CODE"
 elif [ -s "$OUT" ]; then why="stdout not empty"
+elif ! sed -n 1p "$ERR" | grep -q '^Policy JSON is invalid: '; then why="stderr line 1 is not 'Policy JSON is invalid: ...'"
+elif ! sed -n 2p "$ERR" | grep -q '^Usage: lazy-image compile'; then why="stderr line 2 is not the Usage line"
 elif [ -e "$WORK/out-bad" ]; then why="out dir was created"
 fi
-result "invalid policy JSON: exit 2, empty stdout, no out dir" "$why"
+result "invalid policy JSON: exit 2, empty stdout, 'Policy JSON is invalid' then Usage on stderr, no out dir" "$why"
 
 echo "SUMMARY: $pass pass, $fail fail, $skipped skip"
 [ "$fail" -eq 0 ]

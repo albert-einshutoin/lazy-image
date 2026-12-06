@@ -30,7 +30,7 @@ PASS: maxPixels 10M allows a 1.1M-pixel image
 PASS: maxPixels 30M allows the 25M-pixel image
 PASS: public-upload (40M ceiling) allows the 25M-pixel image
 PASS: public-upload tightened to 10M rejects the 25M-pixel image with E123
-PASS: public-upload cannot be raised above its ceiling (E400)
+PASS: public-upload cannot be raised above its ceiling (E400, UserError)
 SUMMARY: 6 pass, 0 fail, 0 skip
 ```
 

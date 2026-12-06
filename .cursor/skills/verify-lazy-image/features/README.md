@@ -27,7 +27,7 @@ Every script prints one `PASS:`, `FAIL:` or `SKIP:` line per check (sometimes fo
 ## Proof standards
 
 - A check prints PASS only after asserting the property in its name. Geometry is checked pixel by pixel on lossless PNG output; formats are checked from file headers; metadata is checked by parsing the output bytes.
-- Error paths assert `err.errorCode` and `getErrorCategory(err)`, not just that something threw.
+- Every API error path asserts both `err.errorCode` and `getErrorCategory(err)`, not just that something threw. CLI error paths assert the exit code and the `[Exxx]` code or message on stderr (the CLI exposes no category).
 - Policy checks assert the observable effect (bytes, error code), not just exit 0.
 - Outputs go to `$VERIFY_DIR/outputs/<feature>/`; fixtures are never modified.
 

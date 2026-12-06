@@ -36,14 +36,14 @@ PASS: keepMetadata({ exif: true, stripGps: false }) keeps the GPS pointer
 PASS: keepMetadata({ icc: true }) preserves the exact ICC profile
 PASS: public-upload keeps a valid ICC profile
 PASS: public-upload strips EXIF even with keepMetadata({ exif: true, stripGps: false })
-PASS: public-upload limits cannot be loosened or disabled (E400)
+PASS: public-upload limits cannot be loosened or disabled (E400, UserError)
 PASS: strict strips EXIF even with keepMetadata({ exif: true })
 PASS: strict rejects an embedded ICC profile with E123 (ResourceLimit)
 SKIP: exiftool cross-check of GPS retention (optional tool) (exiftool not installed)
 SUMMARY: 10 pass, 0 fail, 1 skip
 ```
 
-With exiftool installed the last line is `PASS` (or `FAIL` if exiftool errors or finds no GPS tags).
+The SKIP appears only when launching `exiftool` fails with `ENOENT` (not on PATH). Any other launch error, a nonzero `exiftool -ver`, a failed extraction or no GPS tags is a `FAIL`. With exiftool installed and working the last line is `PASS`.
 
 ## Gotchas
 

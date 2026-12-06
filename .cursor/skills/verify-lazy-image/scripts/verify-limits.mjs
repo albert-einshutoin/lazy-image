@@ -37,9 +37,10 @@ await check('public-upload tightened to 10M rejects the 25M-pixel image with E12
   assertBlocked(await expectError(async () => (await engine(large)).sanitize({ policy: 'public-upload' }).limits({ maxPixels: 10_000_000 }).resize(100).toBuffer('webp', 80)));
 });
 
-await check('public-upload cannot be raised above its ceiling (E400)', async () => {
+await check('public-upload cannot be raised above its ceiling (E400, UserError)', async () => {
   const err = await expectError(async () => (await engine(small)).sanitize({ policy: 'public-upload' }).limits({ maxPixels: 50_000_000 }));
   assert.equal(err.errorCode, 'E400');
+  assert.equal(getErrorCategory(err), ErrorCategory.UserError);
   assert.match(err.message, /can only be tightened/);
 });
 
