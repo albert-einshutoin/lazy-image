@@ -24,7 +24,10 @@ Thumbs.db
 # IDE
 .idea/
 .vscode/
-.cursor/
+.cursor/*
+!.cursor/skills/
+.cursor/skills/*
+!.cursor/skills/verify-lazy-image/
 .claude/
 *.swp
 *.swo

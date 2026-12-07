@@ -1,0 +1,44 @@
+# CLI compilation
+
+`lazy-image compile <input> --out-dir <new-directory> --policy <policy.json>` (`bin/lazy-image.js`) compiles one image into responsive artifacts under the public-upload policy and publishes them atomically into a directory that must not exist yet. On success it prints only the manifest JSON on stdout. Exit codes: `0` success, `1` compilation failure (`[E…]` code and hint on stderr), `2` usage error or invalid policy JSON. For invalid JSON, stderr line 1 is `Policy JSON is invalid: <parser message>` and line 2 is the `Usage:` line; the script checks both.
+
+## Sub-features
+
+- `cli-success` — exit 0, empty stderr, stdout manifest equals `manifest.json`, artifacts on disk
+- `cli-placeholder` — `placeholder: true` writes `placeholder.webp` and lists it in the manifest
+- `cli-plan-failure` — `widths: []` exits 1 with `[E400]`, empty stdout, no output directory
+- `cli-existing-dir` — an existing `--out-dir` exits 1 with `[E301]` and is left untouched
+- `cli-usage` — missing arguments, missing `--policy`, or invalid JSON exit 2; invalid JSON prints `Policy JSON is invalid: …` then `Usage:` on stderr
+
+## User entry points
+
+- `node bin/lazy-image.js compile ...` (the `lazy-image` bin when installed)
+- Policy fields: `widths`, `formats`, `budgets`, `placeholder`
+
+## Verification procedure
+
+From the repository root, with `VERIFY_DIR` exported:
+
+```bash
+bash .cursor/skills/verify-lazy-image/scripts/verify-cli.sh; echo "exit=$?"
+```
+
+Each CLI run is bounded to 60 s by `timeout` when installed and by `perl -e 'alarm …'` otherwise (stock macOS has no GNU `timeout`). A run that times out exits nonzero and is reported as FAIL. Stdout/stderr of every run are kept in `$VERIFY_DIR/outputs/cli-compile/*.stdout|*.stderr`. Expected output (exit 0):
+
+```
+PASS: compile succeeds: exit 0, empty stderr, stdout manifest == manifest.json, 2 artifacts on disk
+PASS: placeholder:true writes placeholder.webp and reports it in the manifest
+PASS: widths [] fails: exit 1, [E400] on stderr, empty stdout, no out dir
+PASS: existing out dir is refused: exit 1, [E301], directory left empty
+PASS: no arguments: exit 2, message on line 1, Usage on line 2
+PASS: missing --policy: exit 2 with Usage line, no out dir
+PASS: invalid policy JSON: exit 2, empty stdout, 'Policy JSON is invalid' then Usage on stderr, no out dir
+SUMMARY: 7 pass, 0 fail, 0 skip
+```
+
+## Gotchas
+
+- With no arguments the first stderr line is `Expected the compile command and exactly one input path.`; the `Usage:` line is line 2.
+- `--out-dir` must not exist. Reusing a directory is an `E301` commit failure (exit 1), not a usage error.
+- Artifact files are named `image-<width>.<format>`; the placeholder is always `placeholder.webp`.
+- Parse stdout as JSON; do not grep it. Diagnostics never go to stdout.
