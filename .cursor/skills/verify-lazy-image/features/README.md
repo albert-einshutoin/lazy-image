@@ -29,7 +29,7 @@ Every script prints one `PASS:`, `FAIL:` or `SKIP:` line per check (sometimes fo
 - A check prints PASS only after asserting the property in its name. Geometry is checked pixel by pixel on lossless PNG output; formats are checked from file headers; metadata is checked by parsing the output bytes.
 - Every API error path asserts both `err.errorCode` and `getErrorCategory(err)`, not just that something threw: the only exported error assertion is `expectErrorCode(fn, code, category)` in `scripts/lib/harness.mjs`, which requires both. To re-check, `grep -rnE "'E[0-9]{3}'" --include='*.mjs' scripts | grep -vE "expectErrorCode\(.*'E[0-9]{3}', '(UserError|CodecError|ResourceLimit|InternalBug)'"` must print nothing. CLI error paths assert the exit code and the `[Exxx]` code or message on stderr (the CLI exposes no category).
 - Policy checks assert the observable effect (bytes, error code), not just exit 0.
-- Outputs go to `$VERIFY_DIR/outputs/<feature>/`; fixtures are never modified.
+- Outputs go to `$VERIFY_DIR/outputs/<feature>/`, which each run empties first, so reusing `VERIFY_DIR` cannot let a file check pass on an earlier run's output. Fixtures are never modified.
 
 ## Feature entry contract
 

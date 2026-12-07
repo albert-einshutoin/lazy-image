@@ -2,7 +2,7 @@
 // Every check prints exactly one PASS, FAIL or SKIP line. A check only
 // prints PASS after its assertions ran; a thrown error prints FAIL and makes
 // the process exit 1; returning skip(reason) prints SKIP and does not fail.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -18,13 +18,17 @@ export function fixture(name) {
   return path.join(repoRoot, 'test', 'fixtures', name);
 }
 
-/** Return a fresh output directory under $VERIFY_DIR/outputs/<feature>. */
+/**
+ * Return an empty output directory under $VERIFY_DIR/outputs/<feature>.
+ * Earlier runs' files are deleted, so a file check cannot pass on a stale file.
+ */
 export function outputDir(feature) {
   const verifyDir = process.env.VERIFY_DIR;
   if (!verifyDir) {
     throw new Error('VERIFY_DIR is not set; export it before running (see SKILL.md)');
   }
   const dir = path.join(verifyDir, 'outputs', feature);
+  rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   return dir;
 }
