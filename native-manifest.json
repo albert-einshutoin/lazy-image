@@ -11,7 +11,7 @@
   "inputs": [
     {
       "path": "Cargo.lock",
-      "sha256": "ac1ecadf3983e245b7fe5608ab758b37b855a50a178197e2680aa9db244b90b4"
+      "sha256": "0daad128de55625ade562549d1a8c24fb29419c3c5fca211076004c1ca4d4eaa"
     },
     {
       "path": "Cargo.toml",
