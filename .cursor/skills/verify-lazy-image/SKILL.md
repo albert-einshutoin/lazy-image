@@ -127,7 +127,7 @@ See [features/README.md](./features/README.md):
 
 ## Common issues
 
-- **Link fails with the macOS 27.0 SDK**: build against an older installed SDK, e.g. `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, then rerun the native build script.
+- **Build fails with the macOS 27.0 SDK**: the first failure is usually `tikv-jemalloc-sys` (`configure: error: C compiler cannot create executables`, `exit status: 77`); its `config.log` shows `ld: tapi error: malformed file … MacOSX27.0.sdk/usr/lib/libSystem.B.tbd … unknown architecture`. Build against an older installed SDK, e.g. `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, then rerun the native build script.
 - **`Native binding metadata/version mismatch`**: the `.node` file does not match its `.node.json` or `package.json` version; rebuild this revision.
 - **ABI errors after switching Node versions**: rebuild.
 - **Missing fixtures**: the fixtures are tracked in git under `test/fixtures/`; restore them with `git checkout -- test/fixtures`.
