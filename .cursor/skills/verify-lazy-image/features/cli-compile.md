@@ -40,5 +40,6 @@ SUMMARY: 7 pass, 0 fail, 0 skip
 
 - With no arguments the first stderr line is `Expected the compile command and exactly one input path.`; the `Usage:` line is line 2.
 - `--out-dir` must not exist. Reusing a directory is an `E301` commit failure (exit 1), not a usage error.
-- Artifact files are named `image-<width>.<format>`; the placeholder is always `placeholder.webp`.
+- Artifact files are named `image-<width>.<ext>`, where `<ext>` is the format except that `jpeg` becomes `jpg` (`image-320.jpg`). The placeholder is always `placeholder.webp`.
+- `placeholder` defaults to `true`: a policy without it still writes `placeholder.webp` and adds a `placeholder` entry to the manifest. The placeholder is not counted in `artifacts`. Set `placeholder: false` to skip it.
 - Parse stdout as JSON; do not grep it. Diagnostics never go to stdout.

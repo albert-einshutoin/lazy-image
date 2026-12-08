@@ -127,7 +127,10 @@ See [features/README.md](./features/README.md):
 
 ## Common issues
 
-- **Link fails with the macOS 27.0 SDK**: build against an older installed SDK, e.g. `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, then rerun the native build script.
+- **Build or load fails with the macOS 27.0 SDK**: the symptom depends on which linker is active (check `xcode-select -p`, `xcrun --show-sdk-path`, `ld -v`). Observed on macOS 27 arm64 with Command Line Tools 27.0 and Xcode 26.5 installed:
+  - Xcode 26.x selected (`ld-1267`) while `xcrun --show-sdk-path` resolves to the CLT 27.0 SDK: the build fails first in `tikv-jemalloc-sys` (`configure: error: C compiler cannot create executables`, `exit status: 77`); its `config.log` shows `ld: tapi error: malformed file … MacOSX27.0.sdk/usr/lib/libSystem.B.tbd … unknown architecture`.
+  - CLT 27 alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`, `ld-27037.1`): `npm run build` exits 0 and the binary check passes, but loading the addon fails with `dlopen … mis-aligned LINKEDIT string pool`.
+  - Both: keep Xcode 26.x selected, unset `DEVELOPER_DIR`, `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, run `cargo clean` from the repository root, then rerun the native build script. The clean build is required: without it Cargo reuses the artifacts linked under the other toolchain and `build-load` / `build-decode` still FAIL with the LINKEDIT error.
 - **`Native binding metadata/version mismatch`**: the `.node` file does not match its `.node.json` or `package.json` version; rebuild this revision.
 - **ABI errors after switching Node versions**: rebuild.
 - **Missing fixtures**: the fixtures are tracked in git under `test/fixtures/`; restore them with `git checkout -- test/fixtures`.

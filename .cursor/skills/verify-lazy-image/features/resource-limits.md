@@ -38,5 +38,5 @@ SUMMARY: 6 pass, 0 fail, 0 skip
 
 - The limit error code is `E123`, not E413. `err.code` is `LAZY_IMAGE_RESOURCE_LIMIT`.
 - `ErrorCategory` keys are non-enumerable, so `JSON.stringify(ErrorCategory)` prints `{}`. Compare with `ErrorCategory.ResourceLimit` or the number 2.
-- Limits are checked when the pipeline runs (`toBuffer`/`toFile`), not when `.limits()` is called. Invalid `public-upload` overrides are the exception: they throw synchronously from `.limits()`.
+- Limits are checked when the pipeline runs (`toBuffer`/`toFile`), not when `.limits()` is called. Invalid values are the exception: a negative value (`E400 Invalid value for maxPixels: -1`) and invalid `public-upload` overrides throw synchronously from `.limits()`.
 - `inspectFile()` on a missing path also reports category ResourceLimit (`E101`); that is an I/O error, not a firewall rejection.

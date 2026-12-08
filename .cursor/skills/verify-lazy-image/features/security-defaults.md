@@ -1,6 +1,6 @@
 # Security defaults
 
-By default lazy-image writes no EXIF, GPS or ICC metadata. `keepMetadata()` opts back in: `{ exif: true }` keeps EXIF but strips GPS (the GPS IFD pointer is zeroed), `{ exif: true, stripGps: false }` keeps GPS, `{ icc: true }` keeps a valid ICC profile. Firewall policies override this: `strict` strips all metadata and rejects inputs with an embedded ICC profile (`E123`); `public-upload` strips EXIF/GPS, keeps a valid ICC profile, and its limits can only be tightened.
+By default lazy-image writes no EXIF, GPS or ICC metadata. `keepMetadata()` opts back in. Its `icc` option defaults to `true`, so `keepMetadata()` and `keepMetadata({ exif: true })` both keep a valid ICC profile; pass `icc: false` to drop it. `{ exif: true }` keeps EXIF but strips GPS (the GPS IFD pointer is zeroed), and `{ exif: true, stripGps: false }` keeps GPS. Firewall policies override this: `strict` strips all metadata and rejects inputs with an embedded ICC profile (`E123`); `public-upload` strips EXIF/GPS, keeps a valid ICC profile, and its limits can only be tightened.
 
 ## Sub-features
 
@@ -49,5 +49,6 @@ The SKIP appears only when launching `exiftool` fails with `ENOENT` (not on PATH
 
 - The option is `stripGps: false`, not `gps: true`.
 - GPS stripping zeroes the IFD0 GPS pointer (tag 0x8825); the tag entry itself remains. Check the pointer value, not tag presence.
-- Under `public-upload`, judge ICC by the output bytes and `metrics.iccOutcome`; `metrics.iccPreserved` can be `false` there.
+- Under `public-upload`, judge ICC by the output bytes and `metrics.iccOutcome` (`preserved` for a valid profile). `metrics.iccPreserved` is `true` for the valid test profile, and `false` when the profile is stripped as unsafe (`iccOutcome: 'unsafe-stripped'`, e.g. an unknown device class).
+- `keepMetadata()` without arguments keeps ICC but not EXIF.
 - `strict` rejects (not strips) an input with an embedded ICC profile.
