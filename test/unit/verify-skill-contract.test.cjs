@@ -139,6 +139,26 @@ test('mutation 4: an encode() result without the required data field is flagged'
   assert.deepEqual(rulesFor('- `.encode({ format })` returns `{ metrics? }`'), ['encode-result-shape']);
 });
 
+test('caller-side sorting in another sentence is not an API sort claim', () => {
+  assert.deepEqual(rulesFor('`toFilesResponsive()` keeps input order. For ascending srcset, sort the widths before calling it.'), []);
+});
+
+test('quality range stated as "an integer N–M" is checked', () => {
+  assert.deepEqual(rulesFor('Lossy quality is an integer 1–100; PNG output is lossless.'), []);
+  assert.deepEqual(rulesFor('Lossy quality is an integer 30–100; PNG output is lossless.'), ['quality-range']);
+});
+
+test('quality range stated as "between N and M" is checked', () => {
+  assert.deepEqual(rulesFor('Quality must be between 1 and 100.'), []);
+  assert.deepEqual(rulesFor('Quality must be between 30 and 100.'), ['quality-range']);
+});
+
+test('accepted quality and rejected values are not read as a range', () => {
+  assert.deepEqual(rulesFor('- `quality-range` — quality 20 is accepted; 0 and 101 fail with `E400` (UserError)'), []);
+  assert.deepEqual(rulesFor('PASS: quality 0 and 101 are rejected with E400 (UserError)'), []);
+  assert.deepEqual(rulesFor('- **WebP quality semantics:** WebP quality 80-90 is visually comparable to JPEG quality 85-95.'), []);
+});
+
 if (failures > 0) {
   console.error(`${failures} verify-skill-contract test(s) failed`);
   process.exit(1);

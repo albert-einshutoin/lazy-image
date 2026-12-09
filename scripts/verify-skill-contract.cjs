@@ -245,9 +245,18 @@ function checkOperationCodes(line, facts) {
     });
 }
 
+// "quality" then, in the same sentence, a range keyword and N-M, N–M, N to M or
+// N and M. The keyword must sit right before the numbers (no , ; in between) so
+// "quality 20 is accepted; 0 and 101 fail" is not read as a range.
+const QUALITY_CLAIM = new RegExp(
+  String.raw`\bquality\b[^.]*?(?:\b(?:must be|range|accepts?|between|valid|from|is(?:\s+an?)?(?:\s+(?:integer|number|value))?(?:\s+in)?)\b)` +
+    String.raw`[^.;,\d]{0,24}?(\d+)\s*(?:-|–|—|to|and)\s*(\d+)`,
+  'i',
+);
+
 function checkQualityRange(line, facts) {
   if (/maxQuality|minQuality|budget|placeholder/i.test(line)) return [];
-  const claim = line.match(/\bquality\b[^.]*?\b(?:must be|range|accepts?|between|valid)\b[^.\d]*?(\d+)\s*(?:-|–|to|and)\s*(\d+)/i);
+  const claim = line.match(QUALITY_CLAIM);
   if (!claim) return [];
   const { min, max } = facts.qualityRange;
   if (Number(claim[1]) === min && Number(claim[2]) === max) return [];
@@ -327,26 +336,41 @@ function describeOrders(orders) {
   return orders.size > 0 ? `sorts ${[...orders].join('/')}` : 'keeps input order';
 }
 
+// A claim is about the API only when it follows the API name in the same
+// clause: "`toFilesResponsive()` sorts widths ascending". "sort the widths
+// before calling it" in another sentence is about the caller.
+const API_ORDER_CLAIM = /(?:toFilesResponsive|toResponsiveSet)\b[^,;:]{0,40}?\b(ascending|descending|sorts|sorted)\b/gi;
+
+function apiOrderClaims(sentence) {
+  return [...sentence.matchAll(API_ORDER_CLAIM)]
+    .filter((m) => !/\bnot\s+$/i.test(m[0].slice(0, m[0].length - m[1].length)))
+    .map((m) => m[1].toLowerCase());
+}
+
 function checkResponsiveOrder(line, facts) {
   const { api, any } = facts.responsiveOrders;
   const source = `Source of truth: ${SOURCES.responsiveApi} (normalizeResponsiveOptions) and ${SOURCES.responsiveCompile} (normalizeWidths).`;
-  if (/toFilesResponsive|toResponsiveSet/.test(line)) {
-    // The API path: any sort claim must match what normalizeResponsiveOptions does.
-    const wrong = orderClaims(line, /\b(?:ascending|descending|sorts|sorted)\b/gi)
+  const findings = [];
+  for (const sentence of line.split(/(?<=[.;!?])\s+/)) {
+    const wrongApi = [...new Set(apiOrderClaims(sentence))]
       .filter((claim) => (claim === 'sorts' || claim === 'sorted' ? api.size === 0 : !api.has(claim)));
-    if (wrong.length === 0) return [];
-    return [{
-      rule: 'responsive-order',
-      message: `toFilesResponsive/toResponsiveSet output is stated as "${wrong.join(' ')}", but the API ${describeOrders(api)}. ${source}`,
-    }];
+    if (wrongApi.length > 0) {
+      findings.push({
+        rule: 'responsive-order',
+        message: `toFilesResponsive/toResponsiveSet output is stated as "${wrongApi.join(' ')}", but the API ${describeOrders(api)}. ${source}`,
+      });
+      continue;
+    }
+    if (!/srcset|responsive|\bwidths?\b/i.test(sentence)) continue;
+    for (const direction of orderClaims(sentence, /\b(?:ascending|descending)\b/gi)) {
+      if (any.has(direction)) continue;
+      findings.push({
+        rule: 'responsive-order',
+        message: `widths are stated to be sorted ${direction}, but no responsive path sorts that way (API ${describeOrders(api)}; compile ${describeOrders(any)}). ${source}`,
+      });
+    }
   }
-  if (!/srcset|responsive|\bwidths?\b/i.test(line)) return [];
-  return orderClaims(line, /\b(?:ascending|descending)\b/gi)
-    .filter((direction) => !any.has(direction))
-    .map((direction) => ({
-      rule: 'responsive-order',
-      message: `widths are stated to be sorted ${direction}, but no responsive path sorts that way (API ${describeOrders(api)}; compile ${describeOrders(any)}). ${source}`,
-    }));
+  return findings;
 }
 
 const LINE_CHECKS = Object.freeze([
