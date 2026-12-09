@@ -115,11 +115,28 @@ function loadCategoryValues(text) {
   return new Map([...body.matchAll(/(\w+)\s*=\s*(\d+)/g)].map(([, name, value]) => [name, Number(value)]));
 }
 
+// The range comes from the predicate that enforces it. Every error message in
+// sanitize_quality() must name that same range, or the check fails closed.
 function loadQualityRange(root) {
   const text = readSource(root, SOURCES.validation);
-  const match = text.match(/"quality",[\s\S]{0,80}?"must be (\d+)-(\d+)"/);
-  if (!match) throw parseFailure(SOURCES.validation, 'the quality range ("must be N-M")');
-  return { min: Number(match[1]), max: Number(match[2]) };
+  const body = blockAfter(text, /pub fn sanitize_quality\(/);
+  if (!body) throw parseFailure(SOURCES.validation, 'sanitize_quality()');
+  const predicates = [...body.matchAll(/!\(\s*(\d+)\s*\.\.=\s*(\d+)\s*\)\.contains\(/g)];
+  if (predicates.length !== 1) {
+    throw parseFailure(SOURCES.validation, 'exactly one `!(MIN..=MAX).contains(..)` predicate in sanitize_quality()');
+  }
+  const min = Number(predicates[0][1]);
+  const max = Number(predicates[0][2]);
+  const messages = [...body.matchAll(/"must be (\d+)-(\d+)"/g)];
+  if (messages.length === 0) throw parseFailure(SOURCES.validation, 'the "must be N-M" message in sanitize_quality()');
+  for (const [, msgMin, msgMax] of messages) {
+    if (Number(msgMin) !== min || Number(msgMax) !== max) {
+      throw new Error(
+        `verify-skill-contract: ${SOURCES.validation} sanitize_quality() enforces ${min}..=${max} but its message says "must be ${msgMin}-${msgMax}". Make the code agree with itself first.`,
+      );
+    }
+  }
+  return { min, max };
 }
 
 function sortDirections(body, source) {
@@ -140,10 +157,9 @@ function loadResponsiveOrders(root) {
   const compileBody = blockAfter(compile, /function normalizeWidths\(/);
   if (!apiBody) throw parseFailure(SOURCES.responsiveApi, 'normalizeResponsiveOptions()');
   if (!compileBody) throw parseFailure(SOURCES.responsiveCompile, 'normalizeWidths()');
-  return new Set([
-    ...sortDirections(apiBody, SOURCES.responsiveApi),
-    ...sortDirections(compileBody, SOURCES.responsiveCompile),
-  ]);
+  const apiOrders = sortDirections(apiBody, SOURCES.responsiveApi);
+  const compileOrders = sortDirections(compileBody, SOURCES.responsiveCompile);
+  return { api: apiOrders, any: new Set([...apiOrders, ...compileOrders]) };
 }
 
 function loadFacts(root = ROOT) {
@@ -168,10 +184,13 @@ function codesForOperation(facts, variantWord) {
 
 function checkUnknownCodes(line, facts) {
   const known = [...facts.errorCodes.keys()].join(', ');
-  // "`E123`, not E413" warns against a wrong code; the negated code is not a claim.
-  const negated = new Set([...line.matchAll(/\bnot\s+[`[]?(E\d{3})\b/g)].map((m) => m[1]));
-  return [...new Set(line.match(/\bE\d{3}\b/g) || [])]
-    .filter((code) => !facts.errorCodes.has(code) && !negated.has(code))
+  // "`E123`, not E413" warns against a wrong code. Only that one occurrence is
+  // exempt; any other mention of the same code on the line is still a claim.
+  const claimed = [...line.matchAll(/\bE\d{3}\b/g)]
+    .filter((m) => !/\bnot\s+[`[]?$/.test(line.slice(0, m.index)))
+    .map((m) => m[0]);
+  return [...new Set(claimed)]
+    .filter((code) => !facts.errorCodes.has(code))
     .map((code) => ({
       rule: 'unknown-error-code',
       message: `${code} is not an ErrorCode. Source of truth: ${SOURCES.errorCodes} (enum ErrorCode): ${known}.`,
@@ -269,12 +288,21 @@ function checkKeepMetadata(line, facts) {
 }
 
 function checkEncodeResult(line, facts) {
-  const match = line.match(/\bencode\([^)]*\)`?\s+(?:returns|resolves(?:\s+to)?)\s+`?\{([^}]*)\}/);
+  const match = line.match(
+    /\bencode\([^)]*\)`?[^{`]{0,40}?\b(?:returns|resolves(?:\s+to)?|result(?:\s+is)?|gives)\s+`?\{([^}]*)\}/,
+  );
   if (!match) return [];
   const fields = facts.encodeResult;
   const shape = [...fields].map(([name, field]) => `${name}${field.optional ? '?' : ''}`).join(', ');
-  const findings = [];
-  for (const raw of match[1].split(',').map((part) => part.trim()).filter(Boolean)) {
+  const stated = match[1].split(',').map((part) => part.trim()).filter(Boolean);
+  const statedNames = new Set(stated.map((raw) => raw.replace(/\?$/, '').replace(/:.*/, '').trim()));
+  const findings = [...fields]
+    .filter(([name, field]) => !field.optional && !statedNames.has(name))
+    .map(([name]) => ({
+      rule: 'encode-result-shape',
+      message: `encode() result is missing required field "${name}"; the shape is { ${shape} }. Source of truth: ${SOURCES.types} (interface EncodeResult).`,
+    }));
+  for (const raw of stated) {
     const name = raw.replace(/\?$/, '').replace(/:.*/, '').trim();
     const field = fields.get(name);
     const statedOptional = raw.includes('?');
@@ -288,13 +316,36 @@ function checkEncodeResult(line, facts) {
   return findings;
 }
 
+// Order words not preceded by "not" ("they are not sorted" is not a claim).
+function orderClaims(line, pattern) {
+  return [...new Set([...line.matchAll(pattern)]
+    .filter((m) => !/\bnot\s+$/i.test(line.slice(0, m.index)))
+    .map((m) => m[0].toLowerCase()))];
+}
+
+function describeOrders(orders) {
+  return orders.size > 0 ? `sorts ${[...orders].join('/')}` : 'keeps input order';
+}
+
 function checkResponsiveOrder(line, facts) {
+  const { api, any } = facts.responsiveOrders;
+  const source = `Source of truth: ${SOURCES.responsiveApi} (normalizeResponsiveOptions) and ${SOURCES.responsiveCompile} (normalizeWidths).`;
+  if (/toFilesResponsive|toResponsiveSet/.test(line)) {
+    // The API path: any sort claim must match what normalizeResponsiveOptions does.
+    const wrong = orderClaims(line, /\b(?:ascending|descending|sorts|sorted)\b/gi)
+      .filter((claim) => (claim === 'sorts' || claim === 'sorted' ? api.size === 0 : !api.has(claim)));
+    if (wrong.length === 0) return [];
+    return [{
+      rule: 'responsive-order',
+      message: `toFilesResponsive/toResponsiveSet output is stated as "${wrong.join(' ')}", but the API ${describeOrders(api)}. ${source}`,
+    }];
+  }
   if (!/srcset|responsive|\bwidths?\b/i.test(line)) return [];
-  return [...new Set((line.match(/\b(ascending|descending)\b/gi) || []).map((word) => word.toLowerCase()))]
-    .filter((direction) => !facts.responsiveOrders.has(direction))
+  return orderClaims(line, /\b(?:ascending|descending)\b/gi)
+    .filter((direction) => !any.has(direction))
     .map((direction) => ({
       rule: 'responsive-order',
-      message: `widths are stated to be sorted ${direction}, but no responsive path sorts that way (toFilesResponsive keeps input order; compile sorts ${[...facts.responsiveOrders].join('/') || 'nothing'}). Source of truth: ${SOURCES.responsiveApi} (normalizeResponsiveOptions) and ${SOURCES.responsiveCompile} (normalizeWidths).`,
+      message: `widths are stated to be sorted ${direction}, but no responsive path sorts that way (API ${describeOrders(api)}; compile ${describeOrders(any)}). ${source}`,
     }));
 }
 
@@ -361,4 +412,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { checkMarkdown, loadFacts };
+module.exports = { checkMarkdown, loadFacts, SOURCES };

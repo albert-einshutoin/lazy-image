@@ -5,7 +5,12 @@
 // on them; the "true" lines are the corrected wording and must pass.
 
 const assert = require('node:assert/strict');
-const { checkMarkdown, loadFacts } = require('../../scripts/verify-skill-contract.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { checkMarkdown, loadFacts, SOURCES } = require('../../scripts/verify-skill-contract.cjs');
+
+const REPO = path.resolve(__dirname, '../..');
 
 const facts = loadFacts();
 let failures = 0;
@@ -66,6 +71,72 @@ test('flags a wrong category next to a code', () => {
 
 test('flags a wrong keepMetadata default', () => {
   assert.deepEqual(rulesFor('`keepMetadata()`: the `stripGps` option defaults to `false`.'), ['keep-metadata-default']);
+});
+
+// Mutations an independent verifier used to fool the check on #941 @95c5688.
+
+test('mutation 1: a negated code does not exempt a positive claim of the same code', () => {
+  assert.deepEqual(rulesFor('GIF input fails with E415. The resource-limit code is E123, not E415.'), ['unknown-error-code']);
+});
+
+// Copy the source-of-truth files into a scratch root, apply one edit, load facts.
+function factsWithSourceEdit(relative, ...edits) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-contract-'));
+  try {
+    for (const source of Object.values(SOURCES)) {
+      fs.mkdirSync(path.dirname(path.join(root, source)), { recursive: true });
+      fs.copyFileSync(path.join(REPO, source), path.join(root, source));
+    }
+    const target = path.join(root, relative);
+    let text = fs.readFileSync(target, 'utf8');
+    for (const [from, to] of edits) {
+      assert.ok(text.includes(from), `scratch edit: ${relative} no longer contains ${from}`);
+      text = text.replaceAll(from, to);
+    }
+    fs.writeFileSync(target, text);
+    return loadFacts(root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('mutation 2: changing only the sanitize_quality predicate fails closed', () => {
+  assert.throws(
+    () => factsWithSourceEdit(SOURCES.validation, ['!(1..=100).contains', '!(30..=100).contains']),
+    /enforces 30\.\.=100 but its message says "must be 1-100"/,
+  );
+});
+
+test('an unparseable sanitize_quality fails closed', () => {
+  assert.throws(
+    () => factsWithSourceEdit(SOURCES.validation, ['pub fn sanitize_quality', 'pub fn renamed_quality']),
+    /could not read sanitize_quality\(\)/,
+  );
+});
+
+test('quality range follows the predicate when predicate and message agree', () => {
+  const edited = factsWithSourceEdit(
+    SOURCES.validation,
+    ['!(1..=100).contains', '!(30..=100).contains'],
+    ['"must be 1-100"', '"must be 30-100"'],
+  );
+  assert.deepEqual(edited.qualityRange, { min: 30, max: 100 });
+  assert.deepEqual(
+    checkMarkdown('- Quality must be 1-100. Values outside this range fail with `E400`.', edited).map((f) => f.rule),
+    ['quality-range'],
+  );
+});
+
+test('mutation 3: claiming toFilesResponsive() sorts ascending is flagged', () => {
+  assert.deepEqual(rulesFor('`toFilesResponsive()` sorts widths ascending before encoding.'), ['responsive-order']);
+});
+
+test('toFilesResponsive "not sorted" wording still passes', () => {
+  assert.deepEqual(rulesFor('`toFilesResponsive(...)` writes one file per width in input order; they are not sorted.'), []);
+});
+
+test('mutation 4: an encode() result without the required data field is flagged', () => {
+  assert.deepEqual(rulesFor('- `.encode({ format })` returns `{ metrics? }`'), ['encode-result-shape']);
 });
 
 if (failures > 0) {
