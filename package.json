@@ -53,7 +53,7 @@
     "build": "node scripts/build-native.cjs",
     "build:webp-wasm": "bash scripts/build-webp-wasm.sh",
     "test": "npm run test:js && npm run test:ci-planner:rust-targets && npm run test:rust && npm run test:wasm:package",
-    "test:js": "npm run test:ci-planner && npm run test:js:specs && npm run test:js:type-safety && npm run test:pack-contract && npm run test:pack-metadata && npm run test:release-policy && npm run test:release-artifacts && npm run test:generated-artifact-policy && npm run test:security-audit-notification && npm run test:cargo-audit-policy && npm run test:npm-audit-policy && npm run test:benchmark-quality-gate && npm run test:types && npm run test:examples",
+    "test:js": "npm run test:ci-planner && npm run test:js:specs && npm run test:js:type-safety && npm run test:pack-contract && npm run test:pack-metadata && npm run test:release-policy && npm run test:release-artifacts && npm run test:generated-artifact-policy && npm run test:security-audit-notification && npm run test:cargo-audit-policy && npm run test:npm-audit-policy && npm run test:benchmark-quality-gate && npm run test:types && npm run test:examples && npm run check:skill-contract",
     "test:release-artifacts": "node test/unit/native-loader.test.cjs && node test/unit/release-artifacts.test.cjs && node test/unit/registry-native-smoke.test.cjs && node test/unit/npm-publication-auth.test.cjs",
     "licenses:generate": "node scripts/native-notices.cjs",
     "licenses:check": "node scripts/native-notices.cjs --check",
@@ -102,6 +102,7 @@
     "test:bench:jpegli": "node test/benchmarks/jpegli-bakeoff.bench.js",
     "test:bench:avif-backends": "node test/benchmarks/avif-backend-bakeoff.bench.js",
     "check:generated-artifacts": "git diff --exit-code -- index.js index.d.ts",
+    "check:skill-contract": "node scripts/verify-skill-contract.cjs && node test/unit/verify-skill-contract.test.cjs",
     "test:bench:quality-matched": "node test/benchmarks/quality-matched.bench.js",
     "test:bench:release": "npm run test:bench:compile-image && npm run test:bench:quality-matched && node test/benchmarks/release-evidence.js"
   },
