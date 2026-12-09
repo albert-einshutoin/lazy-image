@@ -34,7 +34,7 @@ The verification skill is `.cursor/skills/verify-lazy-image/SKILL.md` plus `.cur
 
 | Rule | Enforced by |
 |---|---|
-| In `.cursor/skills/verify-lazy-image/` docs, line by line: every `E###` code exists in `src/error.rs` (a code right after "not" is exempt); a category next to a code matches its `ErrorCategory`; crop/rotate/resize failures name that operation's codes; `encode()` result shapes match `EncodeResult` (required fields present); `keepMetadata` option names and stated defaults match `KeepMetadataOptions`. Free text is read only in these forms: `quality must be|quality range [is]|quality is an integer` + `N-M`/`N–M`/`N—M`/`N to M`/`between N and M` must equal the `sanitize_quality` predicate; `` `toFilesResponsive()`|`toResponsiveSet()` [, … ,] [always|also|automatically] sorts|orders … [ascending|descending] `` must match the API; `sorted|ordered [by width] ascending|descending` or `in ascending|descending order` in a srcset/responsive/widths sentence must match some responsive path. Other wording, runtime behaviour and omissions are not checked | `npm run check:skill-contract`; CI.yml job `verify-skill-contract` |
+| In `.cursor/skills/verify-lazy-image/` docs, line by line: every `E###` code exists in `src/error.rs` (a code right after "not" is exempt); a category next to a code matches its `ErrorCategory`; crop/rotate/resize failures name that operation's codes; `encode()` result shapes match `EncodeResult` (required fields present); `keepMetadata` option names and stated defaults match `KeepMetadataOptions`. Quality ranges, sort order, other wording, runtime behaviour and omissions are not checked | `npm run check:skill-contract`; CI.yml job `verify-skill-contract` |
 
 ### pstack
 
