@@ -34,7 +34,7 @@ The verification skill is `.cursor/skills/verify-lazy-image/SKILL.md` plus `.cur
 
 | Rule | Enforced by |
 |---|---|
-| Skill docs state error codes/categories, quality range, `encode()` shape, `keepMetadata` options/defaults and responsive order exactly as the code does | `npm run check:skill-contract`; CI.yml job `verify-skill-contract` |
+| In `.cursor/skills/verify-lazy-image/` docs, line by line: every `E###` code exists in `src/error.rs` (a code right after "not" is exempt); a category next to a code matches its `ErrorCategory`; crop/rotate/resize failures name that operation's codes; a stated quality range equals the `sanitize_quality` predicate; `encode()` result shapes match `EncodeResult` (required fields present); `keepMetadata` option names and stated defaults match `KeepMetadataOptions`; sort-order claims for `toFilesResponsive`/`toResponsiveSet` and srcset widths match the code. Runtime behaviour and omissions are not checked | `npm run check:skill-contract`; CI.yml job `verify-skill-contract` |
 
 ### pstack
 
