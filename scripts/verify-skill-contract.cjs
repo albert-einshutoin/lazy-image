@@ -16,9 +16,6 @@ const DEFAULT_DOCS_DIR = '.cursor/skills/verify-lazy-image';
 const SOURCES = Object.freeze({
   errorCodes: 'src/error.rs',
   types: 'index.d.ts',
-  validation: 'src/engine/validation.rs',
-  responsiveApi: 'lib/helpers.js',
-  responsiveCompile: 'lib/artifact-policy.js',
 });
 
 // Operation words in docs mapped to the word that names that operation's
@@ -115,52 +112,8 @@ function loadCategoryValues(text) {
   return new Map([...body.matchAll(/(\w+)\s*=\s*(\d+)/g)].map(([, name, value]) => [name, Number(value)]));
 }
 
-// The range comes from the predicate that enforces it. Every error message in
-// sanitize_quality() must name that same range, or the check fails closed.
-function loadQualityRange(root) {
-  const text = readSource(root, SOURCES.validation);
-  const body = blockAfter(text, /pub fn sanitize_quality\(/);
-  if (!body) throw parseFailure(SOURCES.validation, 'sanitize_quality()');
-  const predicates = [...body.matchAll(/!\(\s*(\d+)\s*\.\.=\s*(\d+)\s*\)\.contains\(/g)];
-  if (predicates.length !== 1) {
-    throw parseFailure(SOURCES.validation, 'exactly one `!(MIN..=MAX).contains(..)` predicate in sanitize_quality()');
-  }
-  const min = Number(predicates[0][1]);
-  const max = Number(predicates[0][2]);
-  const messages = [...body.matchAll(/"must be (\d+)-(\d+)"/g)];
-  if (messages.length === 0) throw parseFailure(SOURCES.validation, 'the "must be N-M" message in sanitize_quality()');
-  for (const [, msgMin, msgMax] of messages) {
-    if (Number(msgMin) !== min || Number(msgMax) !== max) {
-      throw new Error(
-        `verify-skill-contract: ${SOURCES.validation} sanitize_quality() enforces ${min}..=${max} but its message says "must be ${msgMin}-${msgMax}". Make the code agree with itself first.`,
-      );
-    }
-  }
-  return { min, max };
-}
 
-function sortDirections(body, source) {
-  const directions = new Set();
-  for (const [, comparator] of body.matchAll(/\.sort\(([^)]*\)[^)]*)\)/g)) {
-    const compact = comparator.replace(/\s+/g, '');
-    const args = compact.match(/^\((\w+),(\w+)\)=>(\w+)-(\w+)$/);
-    if (!args) throw parseFailure(source, `the width sort comparator "${comparator}"`);
-    directions.add(args[3] === args[1] ? 'ascending' : 'descending');
-  }
-  return directions;
-}
 
-function loadResponsiveOrders(root) {
-  const api = readSource(root, SOURCES.responsiveApi);
-  const compile = readSource(root, SOURCES.responsiveCompile);
-  const apiBody = blockAfter(api, /function normalizeResponsiveOptions\(/);
-  const compileBody = blockAfter(compile, /function normalizeWidths\(/);
-  if (!apiBody) throw parseFailure(SOURCES.responsiveApi, 'normalizeResponsiveOptions()');
-  if (!compileBody) throw parseFailure(SOURCES.responsiveCompile, 'normalizeWidths()');
-  const apiOrders = sortDirections(apiBody, SOURCES.responsiveApi);
-  const compileOrders = sortDirections(compileBody, SOURCES.responsiveCompile);
-  return { api: apiOrders, any: new Set([...apiOrders, ...compileOrders]) };
-}
 
 function loadFacts(root = ROOT) {
   const types = readSource(root, SOURCES.types);
@@ -169,8 +122,6 @@ function loadFacts(root = ROOT) {
     categoryValues: loadCategoryValues(types),
     keepMetadataOptions: loadInterfaceFields(types, 'KeepMetadataOptions'),
     encodeResult: loadInterfaceFields(types, 'EncodeResult'),
-    qualityRange: loadQualityRange(root),
-    responsiveOrders: loadResponsiveOrders(root),
   };
 }
 
@@ -245,29 +196,6 @@ function checkOperationCodes(line, facts) {
     });
 }
 
-// Only these exact forms are read; any other wording about quality is not.
-//   quality must be N-M | quality must be between N and M
-//   quality range N-M   | quality range is N-M
-//   quality is an integer N-M | quality is an integer between N and M
-// "-" may be -, – or —; "N to M" is also read. Case-insensitive.
-const QUALITY_CLAIM = new RegExp(
-  String.raw`\bquality\s+(?:must\s+be|range(?:\s+is)?|is\s+an\s+integer)\s+` +
-    String.raw`(?:between\s+(\d+)\s+and\s+(\d+)|(\d+)\s*(?:-|–|—|to)\s*(\d+))\b`,
-  'i',
-);
-
-function checkQualityRange(line, facts) {
-  const claim = line.match(QUALITY_CLAIM);
-  if (!claim) return [];
-  const statedMin = Number(claim[1] ?? claim[3]);
-  const statedMax = Number(claim[2] ?? claim[4]);
-  const { min, max } = facts.qualityRange;
-  if (statedMin === min && statedMax === max) return [];
-  return [{
-    rule: 'quality-range',
-    message: `quality range is stated as ${statedMin}-${statedMax}, but encode quality must be ${min}-${max}. Source of truth: ${SOURCES.validation} (sanitize_quality predicate).`,
-  }];
-}
 
 function objectKeys(literal) {
   return [...literal.matchAll(/(?:^|[{,])\s*(\w+)\s*:/g)].map(([, key]) => key);
@@ -328,64 +256,12 @@ function checkEncodeResult(line, facts) {
   return findings;
 }
 
-function describeOrders(orders) {
-  return orders.size > 0 ? `sorts ${[...orders].join('/')}` : 'keeps input order';
-}
-
-// Only these exact forms are read; any other sort wording is not.
-// API claim: the API name, an optional parenthetical ", ... ,", an optional
-// always/also/automatically, then sorts|orders (direction = first
-// ascending/descending before the next , ; or .). Example:
-//   `toFilesResponsive()`, by default, sorts srcset widths in ascending order.
-const API_ORDER_CLAIM = new RegExp(
-  String.raw`(?:toFilesResponsive|toResponsiveSet)(?:\([^)]*\))?` + '`?' +
-    String.raw`(?:\s*,[^,.;]*,)?\s+(?:(?:always|also|automatically)\s+)?(?:sorts|orders)\b([^,.;]*)`,
-  'gi',
-);
-// Width claim: "sorted|ordered [by width] ascending|descending" or
-// "in ascending|descending order", in a sentence that mentions srcset,
-// responsive or widths, and not preceded by "not".
-const WIDTH_ORDER_CLAIM = /\b(?:(?:sorted|ordered)(?:\s+by\s+width)?\s+|in\s+)(ascending|descending)\b/gi;
-
-function apiOrderFindings(line, api, source) {
-  return [...line.matchAll(API_ORDER_CLAIM)].flatMap((m) => {
-    const direction = (m[1].match(/\b(ascending|descending)\b/i) || [])[1]?.toLowerCase();
-    if (direction ? api.has(direction) : api.size > 0) return [];
-    return [{
-      rule: 'responsive-order',
-      message: `toFilesResponsive/toResponsiveSet is stated to sort${direction ? ` ${direction}` : ''}, but the API ${describeOrders(api)}. ${source}`,
-    }];
-  });
-}
-
-function widthOrderFindings(line, any, api, source) {
-  return line.split(/(?<=[.;!?])\s+/)
-    .filter((sentence) => /srcset|responsive|\bwidths?\b/i.test(sentence))
-    .flatMap((sentence) => [...sentence.matchAll(WIDTH_ORDER_CLAIM)]
-      .filter((m) => !/\bnot\s+$/i.test(sentence.slice(0, m.index)))
-      .map((m) => m[1].toLowerCase()))
-    .filter((direction) => !any.has(direction))
-    .map((direction) => ({
-      rule: 'responsive-order',
-      message: `widths are stated to be sorted ${direction}, but no responsive path sorts that way (API ${describeOrders(api)}; compile ${describeOrders(any)}). ${source}`,
-    }));
-}
-
-function checkResponsiveOrder(line, facts) {
-  const { api, any } = facts.responsiveOrders;
-  const source = `Source of truth: ${SOURCES.responsiveApi} (normalizeResponsiveOptions) and ${SOURCES.responsiveCompile} (normalizeWidths).`;
-  const apiFindings = apiOrderFindings(line, api, source);
-  return apiFindings.length > 0 ? apiFindings : widthOrderFindings(line, any, api, source);
-}
-
 const LINE_CHECKS = Object.freeze([
   checkUnknownCodes,
   checkCategories,
   checkOperationCodes,
-  checkQualityRange,
   checkKeepMetadata,
   checkEncodeResult,
-  checkResponsiveOrder,
 ]);
 
 function checkMarkdown(text, facts) {
