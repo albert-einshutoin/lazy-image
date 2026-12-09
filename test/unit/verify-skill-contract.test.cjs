@@ -153,6 +153,18 @@ test('quality range stated as "between N and M" is checked', () => {
   assert.deepEqual(rulesFor('Quality must be between 30 and 100.'), ['quality-range']);
 });
 
+test('API sort claim with a parenthetical is read (verifier @dff2ed7 miss)', () => {
+  assert.deepEqual(rulesFor('`toFilesResponsive()`, by default, sorts srcset widths in ascending order.'), ['responsive-order']);
+});
+
+test('two separate quality values are not read as a range (verifier @dff2ed7 false positive)', () => {
+  assert.deepEqual(rulesFor('For samples A and B, JPEG quality is 40 and 95, respectively.'), []);
+});
+
+test('caller-side sorting before passing widths to the API is not an API claim', () => {
+  assert.deepEqual(rulesFor('Sort widths ascending before passing them to `toFilesResponsive()`.'), []);
+});
+
 test('accepted quality and rejected values are not read as a range', () => {
   assert.deepEqual(rulesFor('- `quality-range` — quality 20 is accepted; 0 and 101 fail with `E400` (UserError)'), []);
   assert.deepEqual(rulesFor('PASS: quality 0 and 101 are rejected with E400 (UserError)'), []);

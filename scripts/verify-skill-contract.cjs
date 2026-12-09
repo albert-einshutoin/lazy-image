@@ -245,24 +245,27 @@ function checkOperationCodes(line, facts) {
     });
 }
 
-// "quality" then, in the same sentence, a range keyword and N-M, N–M, N to M or
-// N and M. The keyword must sit right before the numbers (no , ; in between) so
-// "quality 20 is accepted; 0 and 101 fail" is not read as a range.
+// Only these exact forms are read; any other wording about quality is not.
+//   quality must be N-M | quality must be between N and M
+//   quality range N-M   | quality range is N-M
+//   quality is an integer N-M | quality is an integer between N and M
+// "-" may be -, – or —; "N to M" is also read. Case-insensitive.
 const QUALITY_CLAIM = new RegExp(
-  String.raw`\bquality\b[^.]*?(?:\b(?:must be|range|accepts?|between|valid|from|is(?:\s+an?)?(?:\s+(?:integer|number|value))?(?:\s+in)?)\b)` +
-    String.raw`[^.;,\d]{0,24}?(\d+)\s*(?:-|–|—|to|and)\s*(\d+)`,
+  String.raw`\bquality\s+(?:must\s+be|range(?:\s+is)?|is\s+an\s+integer)\s+` +
+    String.raw`(?:between\s+(\d+)\s+and\s+(\d+)|(\d+)\s*(?:-|–|—|to)\s*(\d+))\b`,
   'i',
 );
 
 function checkQualityRange(line, facts) {
-  if (/maxQuality|minQuality|budget|placeholder/i.test(line)) return [];
   const claim = line.match(QUALITY_CLAIM);
   if (!claim) return [];
+  const statedMin = Number(claim[1] ?? claim[3]);
+  const statedMax = Number(claim[2] ?? claim[4]);
   const { min, max } = facts.qualityRange;
-  if (Number(claim[1]) === min && Number(claim[2]) === max) return [];
+  if (statedMin === min && statedMax === max) return [];
   return [{
     rule: 'quality-range',
-    message: `quality range is stated as ${claim[1]}-${claim[2]}, but encode quality must be ${min}-${max}. Source of truth: ${SOURCES.validation} (quality "must be ${min}-${max}").`,
+    message: `quality range is stated as ${statedMin}-${statedMax}, but encode quality must be ${min}-${max}. Source of truth: ${SOURCES.validation} (sanitize_quality predicate).`,
   }];
 }
 
@@ -325,52 +328,54 @@ function checkEncodeResult(line, facts) {
   return findings;
 }
 
-// Order words not preceded by "not" ("they are not sorted" is not a claim).
-function orderClaims(line, pattern) {
-  return [...new Set([...line.matchAll(pattern)]
-    .filter((m) => !/\bnot\s+$/i.test(line.slice(0, m.index)))
-    .map((m) => m[0].toLowerCase()))];
-}
-
 function describeOrders(orders) {
   return orders.size > 0 ? `sorts ${[...orders].join('/')}` : 'keeps input order';
 }
 
-// A claim is about the API only when it follows the API name in the same
-// clause: "`toFilesResponsive()` sorts widths ascending". "sort the widths
-// before calling it" in another sentence is about the caller.
-const API_ORDER_CLAIM = /(?:toFilesResponsive|toResponsiveSet)\b[^,;:]{0,40}?\b(ascending|descending|sorts|sorted)\b/gi;
+// Only these exact forms are read; any other sort wording is not.
+// API claim: the API name, an optional parenthetical ", ... ,", an optional
+// always/also/automatically, then sorts|orders (direction = first
+// ascending/descending before the next , ; or .). Example:
+//   `toFilesResponsive()`, by default, sorts srcset widths in ascending order.
+const API_ORDER_CLAIM = new RegExp(
+  String.raw`(?:toFilesResponsive|toResponsiveSet)(?:\([^)]*\))?` + '`?' +
+    String.raw`(?:\s*,[^,.;]*,)?\s+(?:(?:always|also|automatically)\s+)?(?:sorts|orders)\b([^,.;]*)`,
+  'gi',
+);
+// Width claim: "sorted|ordered [by width] ascending|descending" or
+// "in ascending|descending order", in a sentence that mentions srcset,
+// responsive or widths, and not preceded by "not".
+const WIDTH_ORDER_CLAIM = /\b(?:(?:sorted|ordered)(?:\s+by\s+width)?\s+|in\s+)(ascending|descending)\b/gi;
 
-function apiOrderClaims(sentence) {
-  return [...sentence.matchAll(API_ORDER_CLAIM)]
-    .filter((m) => !/\bnot\s+$/i.test(m[0].slice(0, m[0].length - m[1].length)))
-    .map((m) => m[1].toLowerCase());
+function apiOrderFindings(line, api, source) {
+  return [...line.matchAll(API_ORDER_CLAIM)].flatMap((m) => {
+    const direction = (m[1].match(/\b(ascending|descending)\b/i) || [])[1]?.toLowerCase();
+    if (direction ? api.has(direction) : api.size > 0) return [];
+    return [{
+      rule: 'responsive-order',
+      message: `toFilesResponsive/toResponsiveSet is stated to sort${direction ? ` ${direction}` : ''}, but the API ${describeOrders(api)}. ${source}`,
+    }];
+  });
+}
+
+function widthOrderFindings(line, any, api, source) {
+  return line.split(/(?<=[.;!?])\s+/)
+    .filter((sentence) => /srcset|responsive|\bwidths?\b/i.test(sentence))
+    .flatMap((sentence) => [...sentence.matchAll(WIDTH_ORDER_CLAIM)]
+      .filter((m) => !/\bnot\s+$/i.test(sentence.slice(0, m.index)))
+      .map((m) => m[1].toLowerCase()))
+    .filter((direction) => !any.has(direction))
+    .map((direction) => ({
+      rule: 'responsive-order',
+      message: `widths are stated to be sorted ${direction}, but no responsive path sorts that way (API ${describeOrders(api)}; compile ${describeOrders(any)}). ${source}`,
+    }));
 }
 
 function checkResponsiveOrder(line, facts) {
   const { api, any } = facts.responsiveOrders;
   const source = `Source of truth: ${SOURCES.responsiveApi} (normalizeResponsiveOptions) and ${SOURCES.responsiveCompile} (normalizeWidths).`;
-  const findings = [];
-  for (const sentence of line.split(/(?<=[.;!?])\s+/)) {
-    const wrongApi = [...new Set(apiOrderClaims(sentence))]
-      .filter((claim) => (claim === 'sorts' || claim === 'sorted' ? api.size === 0 : !api.has(claim)));
-    if (wrongApi.length > 0) {
-      findings.push({
-        rule: 'responsive-order',
-        message: `toFilesResponsive/toResponsiveSet output is stated as "${wrongApi.join(' ')}", but the API ${describeOrders(api)}. ${source}`,
-      });
-      continue;
-    }
-    if (!/srcset|responsive|\bwidths?\b/i.test(sentence)) continue;
-    for (const direction of orderClaims(sentence, /\b(?:ascending|descending)\b/gi)) {
-      if (any.has(direction)) continue;
-      findings.push({
-        rule: 'responsive-order',
-        message: `widths are stated to be sorted ${direction}, but no responsive path sorts that way (API ${describeOrders(api)}; compile ${describeOrders(any)}). ${source}`,
-      });
-    }
-  }
-  return findings;
+  const apiFindings = apiOrderFindings(line, api, source);
+  return apiFindings.length > 0 ? apiFindings : widthOrderFindings(line, any, api, source);
 }
 
 const LINE_CHECKS = Object.freeze([
