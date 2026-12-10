@@ -109,7 +109,7 @@
   "devDependencies": {
     "@napi-rs/cli": "3.11.1",
     "@types/node": "^25.9.3",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "ssim.js": "^5.0.1",
     "typescript": "^5.6.3"
   },
