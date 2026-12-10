@@ -7,7 +7,7 @@ Each feature file maps a user-facing capability to one script in `../scripts/` a
 - Working directory: repository root (`cd "$(git rev-parse --show-toplevel)"`)
 - `VERIFY_DIR` exported (see SKILL.md "Launch")
 - Native addon built (`native-build.md` runs the build itself)
-- Node.js 22.14+; fixtures present in `test/fixtures/`
+- Node.js `^22.14.0 || >=23.5.0`; fixtures present in `test/fixtures/`
 
 ## Running
 
