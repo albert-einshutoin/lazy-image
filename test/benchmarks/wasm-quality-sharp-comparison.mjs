@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { makeReference, readChecked, score, sha256, ssimOptions } from './wasm-quality-metrics.mjs';
+import { makeReference, readChecked, score, sha256, ssimOptions, ssimVersion } from './wasm-quality-metrics.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const target = path.join(root, 'docs/history/v1.4.0/sharp-0.35.4-comparison');
@@ -84,7 +84,7 @@ async function baseline(report, source) {
     analysisSourceHashes: source.hashes, originalReport: relative(original),
     originalReportSha256: sha256(await fs.readFile(original)),
     originalAnalysisCodeSha: report.analysisCodeSha,
-    tool: { sharpVersions: sharp.versions, ssim: { version: '3.5.0', options: ssimOptions } },
+    tool: { sharpVersions: sharp.versions, ssim: { version: ssimVersion, options: ssimOptions } },
     references, cases };
 }
 
@@ -143,7 +143,7 @@ async function updated(report, source, old) {
     originalReport: old.originalReport, originalReportSha256: old.originalReportSha256,
     originalAnalysisCodeSha: old.originalAnalysisCodeSha,
     oldTool: old.tool, newTool: { sharpVersions: sharp.versions,
-      ssim: { version: '3.5.0', options: ssimOptions } },
+      ssim: { version: ssimVersion, options: ssimOptions } },
     comparisons: { oldSavedReferenceAndOutput: 'decode and score only',
       originalInputToNewReference: 'same autoOrient, sRGB, inside Lanczos3, dimensions and PNG conditions' },
     references, cases };
@@ -161,7 +161,7 @@ function markdown(result) {
     '今回の [baseline.json](baseline.json) と [comparison.json](comparison.json) は別ディレクトリに保存。旧参照・raw・出力・結果は変更していない。',
     '', `旧: sharp ${result.oldTool.sharpVersions.sharp} / libvips ${result.oldTool.sharpVersions.vips} / libheif ${result.oldTool.sharpVersions.heif}。`,
     `新: sharp ${result.newTool.sharpVersions.sharp} / libvips ${result.newTool.sharpVersions.vips} / libheif ${result.newTool.sharpVersions.heif}。`,
-    '採点: ssim.js 3.5.0、元記録と同一のsRGB 8-bit RGB PSNR・SSIM条件。入力、旧参照、保存済み出力はSHA-256検証済み。',
+    `採点: ssim.js ${result.newTool.ssim.version}、元記録と同一のsRGB 8-bit RGB PSNR・SSIM条件。入力、旧参照、保存済み出力はSHA-256検証済み。`,
     '', '## 旧参照・保存済み出力のdecodeと採点', '',
     `16ケース中、出力画素hashが変わったもの: ${cases.filter(([, x]) => x.outputDecodeChanged).length}。`,
     `旧参照画素hashが変わったもの: ${refs.filter(([, x]) => x.oldReferenceDecodeChanged).length}。`,

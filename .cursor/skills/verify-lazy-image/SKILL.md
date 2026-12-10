@@ -13,7 +13,7 @@ lazy-image is a library; there is no service to keep running.
 
 **Prerequisites**
 
-- Node.js 22+ on PATH
+- Node.js 22.14+ on PATH (dev dependencies `@napi-rs/cli` 3.11.1 and `ssim.js` 5 need it)
 - Rust toolchain (`cargo --version`; Cargo.toml declares 1.88+, run `rustup update stable` on edition2024 errors) and a C toolchain (Xcode Command Line Tools on macOS, `build-essential` on Linux, MSVC on Windows)
 - `nasm`: the AVIF encoder (rav1e, `asm` feature) assembles with nasm on x86_64 hosts. On macOS arm64 the build succeeds without it.
 - `exiftool` (optional): only used for one cross-check in `security-defaults`; when missing that check prints SKIP.
@@ -35,7 +35,7 @@ mkdir -p "$VERIFY_DIR"
 Read-only checks before a run:
 
 ```bash
-node --version                                                  # v22.x or newer
+node --version                                                  # v22.14 or newer
 node -e "const { ImageEngine } = require('./index'); console.log('ImageEngine:', typeof ImageEngine)"
 ls test/fixtures/test_100KB_1057x1057.jpg test/fixtures/test_100KB_1188x1188.png test/fixtures/test_3.2MB_5000x5000.jpg test/fixtures/test_with_exif.jpg
 node bin/lazy-image.js 2>&1 | head -2; node bin/lazy-image.js >/dev/null 2>&1; echo "cli-exit=$?"

@@ -46,7 +46,7 @@ package's verified image-processing behavior.
 
 ## Reproduce
 
-Use Node.js 22 or 24, npm, a native binding for the checkout's platform (for
+Use Node.js 22.14+ or 24, npm, a native binding for the checkout's platform (for
 the optional native reference row), Google Chrome, and a host supported by
 `workerd@1.20260924.1`. The following command installs the exact published
 version, esbuild 0.25.10, and workerd from

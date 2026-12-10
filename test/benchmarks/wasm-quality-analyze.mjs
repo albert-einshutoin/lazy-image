@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { makeReference, pixelMetadata, readChecked, score, sha256, ssimOptions } from './wasm-quality-metrics.mjs';
+import { makeReference, pixelMetadata, readChecked, score, sha256, ssimOptions, ssimVersion } from './wasm-quality-metrics.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const target = path.join(root, 'docs/history/v1.4.0/quality-evaluation');
@@ -284,7 +284,7 @@ function render(report) {
     '', '## 方法と限界', '',
     '- 参照: sharp 0.35.0 / libvips 8.18.3、EXIF autoOrient、入力ICC→sRGB、inside/Lanczos3、拡大なし、PNG。入力・参照・出力のhashと寸法はJSON。',
     '- PSNR: 不透明sRGB 8-bit RGB、alphaは誤差平均から除外。既存native向けRGBA helperは変更していない。',
-    '- SSIM: ssim.js 3.5.0、Weber、window 8、integer grayscale、8 bit、原実装の内部downsample条件をJSONに記録。負値は保持する。',
+    `- SSIM: ssim.js ${ssimVersion}、Weber、window 8、integer grayscale、8 bit、原実装の内部downsample条件をJSONに記録。負値は保持する。`,
     '- decode、ICC処理、resize、codecの差を含む。2写真と固定の合成fixtureから一般的upload画像の品質維持・知覚的同等性は保証しない。',
     '- 目視資料は同一座標・倍率の比較であり主観評価実験ではない。');
   return `${lines.join('\n')}\n`;
@@ -305,7 +305,7 @@ async function main() {
       [file, await shaFile(path.join(root, file))]))),
     command: 'node test/benchmarks/wasm-quality-analyze.mjs',
     scoring: { psnr: '8-bit sRGB RGB MSE; 10log10(255^2/MSE); alpha excluded',
-      ssim: { package: 'ssim.js', version: '3.5.0', options: ssimOptions },
+      ssim: { package: 'ssim.js', version: ssimVersion, options: ssimOptions },
       sharpVersions: sharp.versions, qualityThreshold: null },
     references, cases, cropFiles,
     measurementCompleted: cases.every((item) => item.quality.status === 'measured'),
