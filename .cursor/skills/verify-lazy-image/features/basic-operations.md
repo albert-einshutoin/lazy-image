@@ -8,8 +8,8 @@ The `ImageEngine` pipeline applies `resize`, `crop`, `rotate`, `flipH`, `flipV` 
 - `resize-fill` — `resize(w, h, 'fill')` forces the exact box
 - `crop-region` — `crop(x, y, w, h)` returns exactly that source region
 - `crop-oob` — out-of-bounds crop fails with `E200` (UserError)
-- `rotate-90` / `rotate-180` — clockwise rotation by multiples of 90°
-- `rotate-invalid` — other angles (e.g. 45) fail with `E202` (UserError)
+- `rotate-90` / `rotate-180` — clockwise rotation; the accepted angles are 0, ±90, ±180 and ±270 (`-90` is the same as 270)
+- `rotate-invalid` — any other angle (e.g. 45, or 360) fails with `E202` (UserError)
 - `flip-h` / `flip-v` — horizontal and vertical mirror
 - `grayscale` — every output pixel has R = G = B
 - `chain` — `resize -> crop -> rotate 90 -> grayscale` on the PNG equals, pixel for pixel, `resize -> grayscale` of the source cropped and rotated by the expected mapping; skipping resize, ignoring the crop offset or rotating the wrong way gives a different image, and the script checks that too
