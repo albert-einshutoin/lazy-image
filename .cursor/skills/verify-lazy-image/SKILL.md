@@ -81,12 +81,12 @@ Thrown errors carry `err.errorCode` (stable code), `err.code` (e.g. `LAZY_IMAGE_
 
 | Code | Category | Cause |
 |---|---|---|
-| E101 | ResourceLimit | input file not found / unreadable |
+| E101 | ResourceLimit | `inspectFile()` of a missing or unreadable file (`ImageEngine.fromPath()` / `fromPathAsync()` of a missing file give E100 UserError instead) |
 | E111 | CodecError | `inspect()` / `inspectFile()` of a recognized but unsupported format (AVIF, GIF) |
 | E123 | ResourceLimit | firewall rejection (pixel/byte limit, ICC under `strict`) |
 | E131 | CodecError | undecodable bytes (`inspect()` of non-image data; `ImageEngine` decode of truncated data); AVIF input decoded through `ImageEngine` (e.g. `fromPathAsync(avif).toBuffer()`) |
 | E200 | UserError | crop out of bounds |
-| E202 | UserError | rotation not a multiple of 90° |
+| E202 | UserError | rotation angle other than 0, ±90, ±180, ±270 (e.g. 45 or 360) |
 | E301 | ResourceLimit | compile commit failed (output directory already exists) |
 | E400 | UserError | invalid argument (quality 0/101, empty widths, loosening public-upload) |
 

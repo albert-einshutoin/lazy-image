@@ -1,6 +1,6 @@
 # CLI compilation
 
-`lazy-image compile <input> --out-dir <new-directory> --policy <policy.json>` (`bin/lazy-image.js`) compiles one image into responsive artifacts under the public-upload policy and publishes them atomically into a directory that must not exist yet. On success it prints only the manifest JSON on stdout. Exit codes: `0` success, `1` compilation failure (`[E…]` code and hint on stderr), `2` usage error or invalid policy JSON. For invalid JSON, stderr line 1 is `Policy JSON is invalid: <parser message>` and line 2 is the `Usage:` line; the script checks both.
+`lazy-image compile <input> --out-dir <new-directory> --policy <policy.json>` (`bin/lazy-image.js`) compiles one image into responsive artifacts under the public-upload policy and publishes them atomically into a directory that must not exist yet. On success it prints only the manifest JSON on stdout. Exit codes: `0` success, `1` compilation failure (`[E…]` code and hint on stderr), `2` usage error, unreadable policy file or invalid policy JSON. For invalid JSON, stderr line 1 is `Policy JSON is invalid: <parser message>` and line 2 is the `Usage:` line; the script checks both.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@
 ## User entry points
 
 - `node bin/lazy-image.js compile ...` (the `lazy-image` bin when installed)
-- Policy fields: `widths`, `formats`, `budgets`, `placeholder`
+- Policy fields: `preset` (optional, only `"publicUpload"`), `widths`, `formats`, `budgets`, `placeholder`
 
 ## Verification procedure
 
@@ -43,3 +43,5 @@ SUMMARY: 7 pass, 0 fail, 0 skip
 - Artifact files are named `image-<width>.<ext>`, where `<ext>` is the format except that `jpeg` becomes `jpg` (`image-320.jpg`). The placeholder is always `placeholder.webp`.
 - `placeholder` defaults to `true`: a policy without it still writes `placeholder.webp` and adds a `placeholder` entry to the manifest. The placeholder is not counted in `artifacts`. Set `placeholder: false` to skip it.
 - Parse stdout as JSON; do not grep it. Diagnostics never go to stdout.
+- A missing or unreadable policy file also exits 2: stderr is `Could not read policy file: <error>` then the `Usage:` line. The script does not check this case.
+- Any other `preset` value, or an unknown policy key, is a planning failure: exit 1 with `[E400]` on stderr, not a usage error.
