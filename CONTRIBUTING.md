@@ -22,7 +22,7 @@ This document explains how to participate in the project.
 ### Required Tools
 
 - **Node.js**: >= 22 for the published package
-- **Development builds and tests**: ^22.14.0 || >=23.5.0 (`@napi-rs/cli` 3.11.1 needs ^22.13.0 || >=23.5.0; `ssim.js` 5 needs >= 22.14)
+- **Development builds and tests**: ^22.14.0 || >=23.5.0 (`@napi-rs/cli` 3.12.0 needs ^22.13.0 || >=23.5.0; `ssim.js` 5 needs >= 22.14)
 - **Rust**: stable (latest recommended)
 - **Cargo**: included with Rust
 - **npm**: included with Node.js
@@ -270,7 +270,7 @@ lazy-image へのコントリビューションに興味を持っていただき
 ### 必要なツール
 
 - **Node.js**: >= 22（公開packageの対応下限）
-- **開発用buildとtest**: ^22.14.0 || >=23.5.0 が必要（`@napi-rs/cli` 3.11.1は ^22.13.0 || >=23.5.0、`ssim.js` 5は >= 22.14）
+- **開発用buildとtest**: ^22.14.0 || >=23.5.0 が必要（`@napi-rs/cli` 3.12.0は ^22.13.0 || >=23.5.0、`ssim.js` 5は >= 22.14）
 - **Rust**: stable (最新推奨)
 - **Cargo**: Rustに付属
 - **npm**: Node.jsに付属

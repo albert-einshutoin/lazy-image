@@ -13,7 +13,7 @@ lazy-image is a library; there is no service to keep running.
 
 **Prerequisites**
 
-- Node.js `^22.14.0 || >=23.5.0` on PATH (`package.json` requires `>= 22`, `@napi-rs/cli` 3.11.1 declares `^20.17.0 || ^22.13.0 || >= 23.5.0`, and `ssim.js` 5 declares `>=22.14`)
+- Node.js `^22.14.0 || >=23.5.0` on PATH (`package.json` requires `>= 22`, `@napi-rs/cli` 3.12.0 declares `^20.17.0 || ^22.13.0 || >= 23.5.0`, and `ssim.js` 5 declares `>=22.14`)
 - Rust toolchain (`cargo --version`; Cargo.toml declares 1.88+, run `rustup update stable` on edition2024 errors) and a C toolchain (Xcode Command Line Tools on macOS, `build-essential` on Linux, MSVC on Windows)
 - `nasm`: the AVIF encoder (rav1e, `asm` feature) assembles with nasm on x86_64 hosts. On macOS arm64 the build succeeds without it.
 - `exiftool` (optional): only used for one cross-check in `security-defaults`; when missing that check prints SKIP.
