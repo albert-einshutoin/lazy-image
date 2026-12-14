@@ -132,6 +132,11 @@ const REJECTED = [
   ['devDependency at another version', '- **@napi-rs/cli**: 3.10.0', ['@napi-rs/cli']],
   ['npm has no fixed notation', 'Use npm 10 or newer.', ['npm']],
   ['soft-wrapped continuation', 'Building needs Node.js\nversion 22 or newer.', ['Node.js']],
+  ['soft wrap starting with an upper bound', 'Node.js\n<22 is required for development.', ['Node.js']],
+  ['soft wrap starting with an inline tag', 'Rust\n<code>1.70</code> or newer', ['Rust']],
+  ['soft wrap starting with a number other than 1.', 'Node.js\n22. is the floor', ['Node.js']],
+  ['soft wrap starting with a pipe and no table', 'Node.js\n| 22 or newer', ['Node.js']],
+  ['indented soft wrap', 'Node.js\n    - 22', ['Node.js']],
   ['a version in a code fence', '```sh\nnode --version  # v22.14 or newer\n```', ['Node.js']],
   ['package.json engines in prose', '`engines.node` in package.json is >= 22', ['Node.js']],
   ['standalone x', 'Node.js x', ['Node.js']],
@@ -168,6 +173,17 @@ test('logical lines join soft wraps but not list items, fences or blank lines', 
   assert.deepEqual(logicalLines('a\nb\n- c\nd\n\ne\n```\nf\ng\n```\n').map((unit) => [unit.line, unit.text]), [
     [1, 'a\nb'], [3, '- c\nd'], [6, 'e'], [7, '```'], [8, 'f'], [9, 'g'],
   ]);
+});
+
+test('logical lines split where CommonMark starts a block', () => {
+  const units = (text) => logicalLines(text).map((unit) => unit.text);
+  assert.deepEqual(units('1. a\n2. b'), ['1. a', '2. b']);
+  assert.deepEqual(units('a\n1. b'), ['a', '1. b']);
+  assert.deepEqual(units('a\n<div>\n'), ['a', '<div>']);
+  assert.deepEqual(units('a\n> b\n# c'), ['a', '> b', '# c']);
+  assert.deepEqual(units('| a |\n|---|\n| b |'), ['| a |', '|---|', '| b |']);
+  assert.deepEqual(units('a\n| b |\n|---|'), ['a', '| b |', '|---|']);
+  assert.deepEqual(units('- a\n    - b'), ['- a', '    - b']);
 });
 
 test('development range is the intersection of the engines sources', () => {
@@ -230,6 +246,8 @@ const VERIFIER_MUTATIONS = [
   // Codex review on #946 @ 2f19a439: Japanese prose touching the tool name.
   ['codex-ja-1', C, 'Rustは1.70以上が必要です。', 1],
   ['codex-ja-2', C, '開発にはNode.js 20が必要。', 1],
+  // Codex review on #946 @ 83ccaada: a soft wrap that starts with `<`.
+  ['codex-wrap', C, 'Node.js\n<22 is required for development.', 1],
 ];
 
 function repoCopy() {
@@ -250,7 +268,8 @@ function cli(root) {
   const root = repoCopy();
   // Expected lines come from the copied sources, so a synchronized toolchain
   // update (sources and docs moved together) keeps these tests passing.
-  const live = Object.fromEntries(notations(loadFacts(root)).map((tool) => [tool.name, tool.lines[0]]));
+  const liveTools = notations(loadFacts(root));
+  const live = Object.fromEntries(liveTools.map((tool) => [tool.name, tool.lines[0]]));
   try {
     test('CLI exits 0 on an unmodified copy of the repository', () => {
       const run = cli(root);
@@ -267,9 +286,10 @@ function cli(root) {
           const run = cli(root);
           assert.equal(run.status, expected, run.stdout + run.stderr);
           if (expected === 1) {
-            // Every appended line holding version text is reported with its
-            // own file:line and the non-fixed-notation label.
+            // Every appended line that names a tool is reported with its own
+            // file:line and the non-fixed-notation label.
             text.split('\n').forEach((line, offset) => {
+              if (!liveTools.some((tool) => tool.words.test(line))) return;
               const at = `${file}:${firstLine + offset}: [non-fixed-notation] `;
               assert.ok(run.stderr.includes(at), `missing "${at}" in\n${run.stderr}`);
             });

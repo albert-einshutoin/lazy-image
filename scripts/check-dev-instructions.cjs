@@ -335,17 +335,44 @@ function notations(facts) {
 // Logical lines.
 
 const FENCE_RE = /^\s*(```|~~~)/;
-// A line that starts its own Markdown block: blank, heading, list item, table
-// row, quote, fence, or HTML.
-const BLOCK_START_RE = /^\s*(?:$|#{1,6}\s|[-*+]\s|\d+[.)]\s|\||>|```|~~~|<)/;
 const ORDERED_MARKER_RE = /^(\s*)\d+[.)](?=\s)/;
 const VERSION_TEXT_RE = /\p{Nd}|(?<![\p{Script=Latin}\p{N}_*＊])[*xX＊](?![\p{Script=Latin}\p{N}_*＊])/u;
+
+// Soft wraps follow the CommonMark rule for what may interrupt a paragraph,
+// so a version moved to the next line (`Node.js` / `<22 is required`) stays
+// on the tool's logical line. Anything not listed here continues the line.
+const LIST_ITEM_RE = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+const HTML_BLOCK_RE = new RegExp(
+  '^<(?:(?:script|pre|style|textarea)(?:\\s|>|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:'
+  + 'address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|'
+  + 'fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|'
+  + 'menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul'
+  + ')(?:\\s|/?>|$))',
+  'i',
+);
+const TABLE_DELIMITER_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+function startsBlock(raw, open, next) {
+  const body = raw.trimStart();
+  const inList = LIST_ITEM_RE.test(open.first);
+  // Outside a list, a line indented four or more spaces is lazy paragraph text.
+  if (!inList && raw.length - body.length > 3) return false;
+  if (/^#{1,6}(?:\s|$)/.test(body) || body.startsWith('>')) return true;
+  if (/^([-*_])(?:\s*\1){2,}\s*$/.test(body)) return true;
+  if (/^[-*+]\s+\S/.test(body)) return true;
+  // Only `1.` interrupts a paragraph; inside a list any number is a sibling item.
+  if (/^\d{1,9}[.)]\s+\S/.test(body) && (inList || /^1[.)]/.test(body))) return true;
+  if (HTML_BLOCK_RE.test(body)) return true;
+  // A table row starts a block only inside a table or above its delimiter row.
+  return body.startsWith('|') && (open.first.trimStart().startsWith('|') || TABLE_DELIMITER_RE.test(next ?? ''));
+}
 
 function logicalLines(text) {
   const units = [];
   let fence = null;
   let open = null;
-  text.replace(/\r\n/g, '\n').split('\n').forEach((raw, index) => {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  lines.forEach((raw, index) => {
     const line = index + 1;
     const fenceMatch = FENCE_RE.exec(raw);
     if (fence) {
@@ -360,14 +387,18 @@ function logicalLines(text) {
       open = null;
       return;
     }
-    if (open && !BLOCK_START_RE.test(raw)) {
+    if (raw.trim() === '') {
+      open = null;
+      return;
+    }
+    if (open && !startsBlock(raw, open, lines[index + 1])) {
       open.text += `\n${raw}`;
       return;
     }
-    open = raw.trim() === '' ? null : { line, text: raw };
-    if (open) units.push(open);
+    open = { line, text: raw, first: raw };
+    units.push(open);
   });
-  return units;
+  return units.map(({ line, text: unitText }) => ({ line, text: unitText }));
 }
 
 // ---------------------------------------------------------------------------
