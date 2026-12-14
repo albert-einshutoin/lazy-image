@@ -2,7 +2,8 @@
 
 // Regression fixtures for scripts/check-dev-instructions.cjs. A toolchain
 // version may appear in the checked docs only as its whole fixed line; every
-// other version text on a line naming a covered tool is a finding. Past
+// other version text on a line naming a covered tool, or on another line of
+// the same block of non-blank lines, is a finding. Past
 // mistakes are doc lines copied verbatim from the commit named next to them
 // and are checked against the toolchain sources as they were at that commit.
 
@@ -12,11 +13,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const {
+  blocks,
   buildFacts,
   checkText,
   loadFacts,
   formatRange,
-  logicalLines,
   notations,
   parseRange,
   satisfies,
@@ -112,11 +113,12 @@ const ACCEPTED = [
   ['devDependency fixed line', '- **@napi-rs/cli**: 3.11.1'],
   ['a tool named without version text', 'Put Node.js on PATH and run `npm ci`, then `cargo test`.'],
   ['version text naming no tool', 'Quality must be >= 50 and widths 1-100.'],
-  ['ordered list marker is not version text', '2. Install Node.js'],
   ['a .node file name is not Node.js', 'Check that `lazy-image.darwin-arm64.node` is about 12 MiB.'],
   ['emphasis is not a wildcard', 'Install **Node.js** and *Rust* first.'],
   ['an underscore inside a word keeps node_modules apart', 'Delete node_modules/.cache when it exceeds 2 GiB.'],
   ['spelled-out numbers are not checked', 'Node.js twenty-two'],
+  ['a tool line next to fixed lines only', `${NODE_LINE}\n${RUST_LINE}\n- Put Node.js on PATH and Rust via rustup.`],
+  ['a blank line between a tool and version text', 'Run `npm ci` first.\n\nQuality is 80 by default.'],
 ];
 
 for (const [where, line] of ACCEPTED) {
@@ -135,6 +137,8 @@ const REJECTED = [
   ['soft wrap starting with an upper bound', 'Node.js\n<22 is required for development.', ['Node.js']],
   ['soft wrap starting with an inline tag', 'Rust\n<code>1.70</code> or newer', ['Rust']],
   ['soft wrap starting with a number other than 1.', 'Node.js\n22. is the floor', ['Node.js']],
+  // A marker cannot be told apart from a version that starts a line.
+  ['an ordered list item naming a tool', '2. Install Node.js', ['Node.js']],
   ['soft wrap starting with a pipe and no table', 'Node.js\n| 22 or newer', ['Node.js']],
   ['indented soft wrap', 'Node.js\n    - 22', ['Node.js']],
   ['a version in a code fence', '```sh\nnode --version  # v22.14 or newer\n```', ['Node.js']],
@@ -150,6 +154,16 @@ const REJECTED = [
   ['underscore emphasis touching Japanese', '__Node.js__は22以上', ['Node.js']],
   ['version glued to the tool name', 'Rust1.70', ['Rust']],
   ['devDependency inside Japanese prose', '開発にはsharpの0.34が必要', ['sharp']],
+  ['blockquote soft wrap after Node.js', '> Node.js\n> 20 or newer is required for development.', ['Node.js']],
+  ['blockquote soft wrap after Rust', '> Building requires Rust\n> 1.70 or newer.', ['Rust']],
+  ['nested list item below the tool', '- Node.js\n  - 20 or newer', ['Node.js']],
+  ['nested list item naming the tool', '- Requirements (2026)\n  - Rust toolchain', ['Rust']],
+  ['HTML block below the tool', 'Rust\n<div>1.70 or newer</div>', ['Rust']],
+  ['HTML block naming the tool', '<details><summary>Node.js</summary>\n<p>20 or newer</p>\n</details>', ['Node.js']],
+  ['heading above the version', '## Node.js\n22 or newer', ['Node.js']],
+  ['a step comment above a command in a code fence', '```bash\n# 2. Install dependencies\nnpm install\n```', ['npm']],
+  ['a table row next to a row with digits', '| Node.js | required |\n| Rust | 1.70 |', ['Node.js', 'Rust']],
+  ['a fixed line does not hide a split below it', `${RUST_LINE}\nNode.js\n20 or newer`, ['Node.js']],
 ];
 
 for (const [where, text, tools] of REJECTED) {
@@ -169,21 +183,16 @@ test('a finding points at the physical line naming the tool in a soft wrap', () 
   assert.deepEqual(findings.map((finding) => [finding.line, finding.tool]), [[1, 'Node.js'], [2, 'Rust']]);
 });
 
-test('logical lines join soft wraps but not list items, fences or blank lines', () => {
-  assert.deepEqual(logicalLines('a\nb\n- c\nd\n\ne\n```\nf\ng\n```\n').map((unit) => [unit.line, unit.text]), [
-    [1, 'a\nb'], [3, '- c\nd'], [6, 'e'], [7, '```'], [8, 'f'], [9, 'g'],
-  ]);
+test('a split finding names the line holding the version text', () => {
+  assert.deepEqual(checkText('> Building requires Rust\n> 1.70 or newer.\n', AT_943), [{
+    line: 1, tool: 'Rust', found: '> Building requires Rust', versionLine: 2, versionText: '> 1.70 or newer.', expected: RUST_LINE,
+  }]);
 });
 
-test('logical lines split where CommonMark starts a block', () => {
-  const units = (text) => logicalLines(text).map((unit) => unit.text);
-  assert.deepEqual(units('1. a\n2. b'), ['1. a', '2. b']);
-  assert.deepEqual(units('a\n1. b'), ['a', '1. b']);
-  assert.deepEqual(units('a\n<div>\n'), ['a', '<div>']);
-  assert.deepEqual(units('a\n> b\n# c'), ['a', '> b', '# c']);
-  assert.deepEqual(units('| a |\n|---|\n| b |'), ['| a |', '|---|', '| b |']);
-  assert.deepEqual(units('a\n| b |\n|---|'), ['a', '| b |', '|---|']);
-  assert.deepEqual(units('- a\n    - b'), ['- a', '    - b']);
+test('blocks are runs of non-blank lines whatever their markers', () => {
+  assert.deepEqual(blocks('a\n> b\n- c\n```\n<div>\n\n  \ne\n').map((block) => block.map((entry) => entry.line)), [
+    [1, 2, 3, 4, 5], [8],
+  ]);
 });
 
 test('development range is the intersection of the engines sources', () => {
@@ -248,6 +257,11 @@ const VERIFIER_MUTATIONS = [
   ['codex-ja-2', C, '開発にはNode.js 20が必要。', 1],
   // Codex review on #946 @ 83ccaada: a soft wrap that starts with `<`.
   ['codex-wrap', C, 'Node.js\n<22 is required for development.', 1],
+  // Codex review on #946 @ d4d7a44e: blockquote continuations.
+  ['codex-quote-node', C, '> Node.js\n> 20 or newer is required for development.', 1],
+  ['codex-quote-rust', C, '> Building requires Rust\n> 1.70 or newer.', 1],
+  ['nested-list', SKILL, '- Node.js\n  - 20 or newer', 1],
+  ['html-block', T, '<details>\n<summary>Rust</summary>\n1.70 or newer\n</details>', 1],
 ];
 
 function repoCopy() {

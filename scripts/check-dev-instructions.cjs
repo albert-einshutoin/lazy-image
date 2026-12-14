@@ -26,16 +26,19 @@
 //   npm, npx  none: no source pins an npm version, so docs state none.
 //
 // Rule. In AGENTS.md, CONTRIBUTING.md, docs/TROUBLESHOOTING.md and the
-// verify-lazy-image skill docs, a logical line that names a covered tool and
-// holds version text fails unless the whole line equals one fixed notation.
-// Version text is any digit (any script) or a standalone wildcard (`*`, `x`,
-// `X`, `＊`). A logical line is one line inside a code fence; outside a fence
-// it is a line plus the soft-wrapped lines that continue it, so a version on
-// the next line of the same paragraph is still seen. A leading ordered-list
-// marker (`1.`) is Markdown structure and is not version text. A tool is
-// named by its words (Node.js also by `node`, `engines.node`, `package.json`
-// and a `v` directly followed by a digit, as in `v22.`), and underscore
-// emphasis (`__Node.js__`) is unwrapped before the words are matched.
+// verify-lazy-image skill docs, a line that names a covered tool fails unless
+// it equals one fixed notation, when it holds version text itself or when
+// another line of its block holds version text. Version text is any digit
+// (any script) or a standalone wildcard (`*`, `x`, `X`, `＊`). A block is a run
+// of consecutive non-blank physical lines; Markdown structure (`>`, list
+// markers, HTML, indentation, code fences) is not interpreted, so no marker
+// can split a tool name from a version on the next line. Fixed lines are left
+// out on both sides. An ordered-list marker (`1.`) is version text like any
+// other digit: `22. is the floor` on the line after a tool name reads the
+// same. A tool is named by its words (Node.js also by `node`, `engines.node`,
+// `package.json` and a `v` directly followed by a digit, as in `v22.`), and
+// underscore emphasis (`__Node.js__`) is unwrapped before the words are
+// matched.
 //
 // Exit codes: 0 pass, 1 a doc line breaks the rule (file:line and the expected
 // notation are printed), 2 a source or argument cannot be read.
@@ -332,77 +335,9 @@ function notations(facts) {
 }
 
 // ---------------------------------------------------------------------------
-// Logical lines.
-
-const FENCE_RE = /^\s*(```|~~~)/;
-const ORDERED_MARKER_RE = /^(\s*)\d+[.)](?=\s)/;
-const VERSION_TEXT_RE = /\p{Nd}|(?<![\p{Script=Latin}\p{N}_*＊])[*xX＊](?![\p{Script=Latin}\p{N}_*＊])/u;
-
-// Soft wraps follow the CommonMark rule for what may interrupt a paragraph,
-// so a version moved to the next line (`Node.js` / `<22 is required`) stays
-// on the tool's logical line. Anything not listed here continues the line.
-const LIST_ITEM_RE = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
-const HTML_BLOCK_RE = new RegExp(
-  '^<(?:(?:script|pre|style|textarea)(?:\\s|>|$)|!--|\\?|![A-Za-z]|!\\[CDATA\\[|/?(?:'
-  + 'address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|'
-  + 'fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|'
-  + 'menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul'
-  + ')(?:\\s|/?>|$))',
-  'i',
-);
-const TABLE_DELIMITER_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-
-function startsBlock(raw, open, next) {
-  const body = raw.trimStart();
-  const inList = LIST_ITEM_RE.test(open.first);
-  // Outside a list, a line indented four or more spaces is lazy paragraph text.
-  if (!inList && raw.length - body.length > 3) return false;
-  if (/^#{1,6}(?:\s|$)/.test(body) || body.startsWith('>')) return true;
-  if (/^([-*_])(?:\s*\1){2,}\s*$/.test(body)) return true;
-  if (/^[-*+]\s+\S/.test(body)) return true;
-  // Only `1.` interrupts a paragraph; inside a list any number is a sibling item.
-  if (/^\d{1,9}[.)]\s+\S/.test(body) && (inList || /^1[.)]/.test(body))) return true;
-  if (HTML_BLOCK_RE.test(body)) return true;
-  // A table row starts a block only inside a table or above its delimiter row.
-  return body.startsWith('|') && (open.first.trimStart().startsWith('|') || TABLE_DELIMITER_RE.test(next ?? ''));
-}
-
-function logicalLines(text) {
-  const units = [];
-  let fence = null;
-  let open = null;
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  lines.forEach((raw, index) => {
-    const line = index + 1;
-    const fenceMatch = FENCE_RE.exec(raw);
-    if (fence) {
-      if (fenceMatch && fenceMatch[1] === fence) fence = null;
-      else units.push({ line, text: raw });
-      open = null;
-      return;
-    }
-    if (fenceMatch) {
-      fence = fenceMatch[1];
-      units.push({ line, text: raw });
-      open = null;
-      return;
-    }
-    if (raw.trim() === '') {
-      open = null;
-      return;
-    }
-    if (open && !startsBlock(raw, open, lines[index + 1])) {
-      open.text += `\n${raw}`;
-      return;
-    }
-    open = { line, text: raw, first: raw };
-    units.push(open);
-  });
-  return units.map(({ line, text: unitText }) => ({ line, text: unitText }));
-}
-
-// ---------------------------------------------------------------------------
 // Check.
+
+const VERSION_TEXT_RE = /\p{Nd}|(?<![\p{Script=Latin}\p{N}_*＊])[*xX＊](?![\p{Script=Latin}\p{N}_*＊])/u;
 
 // `__Node.js__` and `_Rust_` are Markdown emphasis; the delimiters would
 // otherwise read as identifier characters and hide the tool name. Underscores
@@ -413,22 +348,49 @@ function unwrapUnderscores(text) {
   return text.replace(EMPHASIS_UNDERSCORE_RE, ' ');
 }
 
+// Blocks are runs of consecutive non-blank physical lines. Markdown structure
+// (`>`, list markers, HTML, indentation, fences) is not interpreted, so no
+// marker can split a tool name from a version on the next line.
+function blocks(text) {
+  const result = [];
+  let open = null;
+  text.replace(/\r\n/g, '\n').split('\n').forEach((raw, index) => {
+    if (raw.trim() === '') {
+      open = null;
+      return;
+    }
+    if (!open) {
+      open = [];
+      result.push(open);
+    }
+    open.push({ line: index + 1, text: raw });
+  });
+  return result;
+}
+
 function checkText(text, facts, tools = notations(facts)) {
   const fixed = new Set(tools.flatMap((tool) => tool.lines));
   const findings = [];
-  for (const unit of logicalLines(text)) {
-    if (fixed.has(unit.text)) continue;
-    const parts = unit.text.replace(ORDERED_MARKER_RE, '$1').split('\n').map(unwrapUnderscores);
-    if (!VERSION_TEXT_RE.test(parts.join('\n'))) continue;
-    for (const tool of tools) {
-      const offset = parts.findIndex((part) => tool.words.test(part));
-      if (offset < 0) continue;
-      findings.push({
-        line: unit.line + offset,
-        tool: tool.name,
-        found: unit.text.split('\n').map((part) => part.trim()).join(' '),
-        expected: tool.lines.length > 0 ? tool.lines.join(' | ') : null,
-      });
+  for (const block of blocks(text)) {
+    // A fixed line is the accepted notation; it neither fails nor supplies
+    // version text to the lines around it.
+    const lines = block.filter((entry) => !fixed.has(entry.text)).map((entry) => {
+      const plain = unwrapUnderscores(entry.text);
+      return { ...entry, plain, version: VERSION_TEXT_RE.test(plain) };
+    });
+    for (const entry of lines) {
+      const elsewhere = entry.version ? null : lines.find((other) => other.version);
+      if (!entry.version && !elsewhere) continue;
+      for (const tool of tools) {
+        if (!tool.words.test(entry.plain)) continue;
+        findings.push({
+          line: entry.line,
+          tool: tool.name,
+          found: entry.text.trim(),
+          ...(elsewhere ? { versionLine: elsewhere.line, versionText: elsewhere.text.trim() } : {}),
+          expected: tool.lines.length > 0 ? tool.lines.join(' | ') : null,
+        });
+      }
     }
   }
   return findings;
@@ -464,8 +426,9 @@ function formatFinding(f) {
   const want = f.expected === null
     ? `state no ${f.tool} version (no source pins one)`
     : `write the version only as the whole line "${f.expected}"`;
-  const found = f.found.length > 160 ? `${f.found.slice(0, 157)}...` : f.found;
-  return `${f.file}:${f.line}: [non-fixed-notation] ${f.tool}: ${want}; found "${found}"`;
+  const clip = (text) => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
+  const split = f.versionLine === undefined ? '' : ` with version text on line ${f.versionLine} of the same block "${clip(f.versionText)}"`;
+  return `${f.file}:${f.line}: [non-fixed-notation] ${f.tool}: ${want}; found "${clip(f.found)}"${split}`;
 }
 
 function parseArgs(argv) {
@@ -511,4 +474,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildFacts, checkRoot, checkText, loadFacts, logicalLines, notations, parseRange, formatRange, satisfies };
+module.exports = { blocks, buildFacts, checkRoot, checkText, loadFacts, notations, parseRange, formatRange, satisfies };

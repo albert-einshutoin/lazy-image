@@ -17,6 +17,7 @@ lazy-image is a library; there is no service to keep running.
 - **Rust**: >= 1.88
 - Node.js on PATH within the development range above: the overlap of `engines.node` in `package.json` and in each direct devDependency in `package-lock.json` (Doctor checks it against those files)
 - Rust toolchain (`cargo --version`; run `rustup update stable` on Rust edition errors) and a C toolchain (Xcode Command Line Tools on macOS, `build-essential` on Linux, MSVC on Windows)
+
 - `nasm`: the AVIF encoder (rav1e, `asm` feature) assembles with nasm on x86_64 hosts. On macOS arm64 the build succeeds without it.
 - `exiftool` (optional): only used for one cross-check in `security-defaults`; when missing that check prints SKIP.
 - `timeout` is **not** required. Stock macOS has none; the CLI script falls back to `perl` (always present on macOS).
@@ -39,14 +40,17 @@ Read-only checks before a run:
 ```bash
 node scripts/check-dev-instructions.cjs --node-version
 node -e "const { ImageEngine } = require('./index'); console.log('ImageEngine:', typeof ImageEngine)"
+
 ls test/fixtures/test_100KB_1057x1057.jpg test/fixtures/test_100KB_1188x1188.png test/fixtures/test_3.2MB_5000x5000.jpg test/fixtures/test_with_exif.jpg
+
 cli() { node bin/lazy-image.js "$@"; }
+
 cli 2>&1 | head -2; cli >/dev/null 2>&1; echo "cli-exit=$?"
 ```
 
 Expected:
 
-- `dev-node: OK <your node version> is in <range> (<sources>)` and a zero exit status
+- `dev-node: OK <installed version> is in <range> (<sources>)` and a zero exit status
 - `ImageEngine: function` (if this fails, build first)
 - all four fixture paths listed, no `No such file`
 - CLI line 1: `Expected the compile command and exactly one input path.`
@@ -134,8 +138,12 @@ See [features/README.md](./features/README.md):
   - Xcode 26.x selected (`ld-1267`) while `xcrun --show-sdk-path` resolves to the CLT 27.0 SDK: the build fails first in `tikv-jemalloc-sys` (`configure: error: C compiler cannot create executables`, `exit status: 77`); its `config.log` shows `ld: tapi error: malformed file … MacOSX27.0.sdk/usr/lib/libSystem.B.tbd … unknown architecture`.
   - CLT 27 alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`, `ld-27037.1`): the native build succeeds and the binary check passes, but loading the addon fails with `dlopen … mis-aligned LINKEDIT string pool`.
   - Both: keep Xcode 26 selected, unset `DEVELOPER_DIR`, `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, then clean and rerun as in the next item.
+
   - Clean build: run `cargo clean` from the repository root, then rerun the native build script. The clean build is required: without it Cargo reuses the artifacts linked under the other toolchain and `build-load` / `build-decode` still FAIL with the LINKEDIT error.
+
 - **`Native binding metadata/version mismatch`**: the `.node` file does not match its `.node.json` or `package.json` version; rebuild this revision.
+
 - **ABI errors after switching Node versions**: rebuild.
+
 - **Missing fixtures**: the fixtures are tracked in git under `test/fixtures/`; restore them with `git checkout -- test/fixtures`.
 - **`VERIFY_DIR is not set`**: export it before running any script.

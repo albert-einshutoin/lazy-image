@@ -24,24 +24,24 @@ This document explains how to participate in the project.
 - **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
 - **Rust**: >= 1.88
 - The development Node.js range is the overlap of `engines.node` in `package.json` and in each direct devDependency recorded in `package-lock.json`; `node scripts/check-dev-instructions.cjs --node-version` checks your Node.js against those sources. The latest stable Rust is recommended.
-- Write a toolchain version in the contributor docs only as one of the fixed lines above (or `- **<devDependency>**: <locked version>`); any other version text next to Node.js, Rust, npm or a devDependency fails CI job `dev-instructions-sync`, which prints the expected line.
+- Write a toolchain version in the contributor docs only as one of the fixed lines above (or `- **<devDependency>**: <locked version>`); any other version text next to Node.js, Rust, npm or a devDependency, on the same line or on another line of the same block of non-blank lines, fails CI job `dev-instructions-sync`, which prints the expected line.
 - **Cargo**: included with Rust
 - **npm**: included with Node.js
 
 ### Setup Steps
 
 ```bash
-# 1. Clone the repository
+# Clone the repository
 git clone https://github.com/albert-einshutoin/lazy-image.git
 cd lazy-image
 
-# 2. Install dependencies
+# Install dependencies
 npm install
 
-# 3. Build the native module
+# Build the native module
 npm run build
 
-# 4. Run tests to verify your environment
+# Run tests to verify your environment
 npm test
 ```
 
@@ -83,22 +83,22 @@ npm run test:stress:napi
 ### PR Creation Workflow
 
 ```bash
-# 1. Get the latest from main
+# Get the latest from main
 git checkout main
 git pull --ff-only origin main
 
-# 2. Create a working branch (include issue number)
+# Create a working branch (include issue number)
 git checkout -b feature/123-add-new-feature
 
-# 3. Implement your changes
+# Implement your changes
 
-# 4. Run tests
+# Run tests
 npm test
 
-# 5. Commit (Conventional Commits recommended)
+# Commit (Conventional Commits recommended)
 git commit -m "feat: add new feature (#123)"
 
-# 6. Push and create PR
+# Push and create PR
 git push origin feature/123-add-new-feature
 gh pr create --base main --title "feat: add new feature" --body "Closes #123"
 ```
@@ -165,19 +165,19 @@ docs: update README with new API examples
 
 When reporting a bug, please include:
 
-1. **Environment Information**
+- **Environment Information**
    - OS (macOS, Linux, Windows) and version
    - Node.js version
    - lazy-image version
 
-2. **Reproduction Steps**
+- **Reproduction Steps**
    - Minimal code to reproduce the issue
    - Input image used (if possible)
 
-3. **Expected Behavior**
+- **Expected Behavior**
    - What should have happened
 
-4. **Actual Behavior**
+- **Actual Behavior**
    - What actually happened (include error messages)
 
 ### Feature Requests
@@ -275,24 +275,24 @@ lazy-image へのコントリビューションに興味を持っていただき
 - **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
 - **Rust**: >= 1.88
 - 開発用のNode.jsの範囲は、`package.json` と、`package-lock.json` に記録された直接のdevDependenciesの `engines.node` の共通範囲。`node scripts/check-dev-instructions.cjs --node-version` で手元のNode.jsをその情報源と照合できる。Rustは最新のstableを推奨。
-- 開発者向け文書でツールの版数を書くときは、上の固定行（または `- **<devDependency>**: <ロックされた版>`）だけを使う。Node.js・Rust・npm・devDependencyを含む行にそれ以外の版数を書くと、CIジョブ `dev-instructions-sync` が期待する行を表示して失敗する。
+- 開発者向け文書でツールの版数を書くときは、上の固定行（または `- **<devDependency>**: <ロックされた版>`）だけを使う。Node.js・Rust・npm・devDependencyを含む行、またはそれと空行を挟まずに続くブロック内の別の行にそれ以外の版数を書くと、CIジョブ `dev-instructions-sync` が期待する行を表示して失敗する。
 - **Cargo**: Rustに付属
 - **npm**: Node.jsに付属
 
 ### セットアップ手順
 
 ```bash
-# 1. リポジトリをクローン
+# リポジトリをクローン
 git clone https://github.com/albert-einshutoin/lazy-image.git
 cd lazy-image
 
-# 2. 依存関係をインストール
+# 依存関係をインストール
 npm install
 
-# 3. ネイティブモジュールをビルド
+# ネイティブモジュールをビルド
 npm run build
 
-# 4. テストを実行して環境を確認
+# テストを実行して環境を確認
 npm test
 ```
 
@@ -329,22 +329,22 @@ npm run test:types
 ### PR作成の流れ
 
 ```bash
-# 1. mainブランチから最新を取得
+# mainブランチから最新を取得
 git checkout main
 git pull --ff-only origin main
 
-# 2. 作業ブランチを作成（Issue番号を含める）
+# 作業ブランチを作成（Issue番号を含める）
 git checkout -b feature/123-add-new-feature
 
-# 3. 変更を実装
+# 変更を実装
 
-# 4. テストを実行
+# テストを実行
 npm test
 
-# 5. コミット（Conventional Commitsを推奨）
+# コミット（Conventional Commitsを推奨）
 git commit -m "feat: add new feature (#123)"
 
-# 6. プッシュしてPRを作成
+# プッシュしてPRを作成
 git push origin feature/123-add-new-feature
 gh pr create --base main --title "feat: add new feature" --body "Closes #123"
 ```
@@ -411,19 +411,19 @@ docs: update README with new API examples
 
 バグを報告する際は、以下の情報を含めてください：
 
-1. **環境情報**
+- **環境情報**
    - OS（macOS, Linux, Windows）とバージョン
    - Node.js バージョン
    - lazy-image バージョン
 
-2. **再現手順**
+- **再現手順**
    - 問題を再現するための最小限のコード
    - 使用した入力画像（可能であれば）
 
-3. **期待される動作**
+- **期待される動作**
    - 何が起こるべきだったか
 
-4. **実際の動作**
+- **実際の動作**
    - 何が起こったか（エラーメッセージを含む）
 
 ### 機能リクエスト
