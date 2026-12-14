@@ -21,9 +21,10 @@ This document explains how to participate in the project.
 
 ### Required Tools
 
-- **Node.js**: >= 22 for the published package
-- **Development builds and tests**: ^22.14.0 || >=23.5.0 (`@napi-rs/cli` 3.11.1 needs ^22.13.0 || >=23.5.0; `ssim.js` 5 needs >= 22.14)
-- **Rust**: stable (latest recommended)
+- **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
+- **Rust**: >= 1.88
+- The development Node.js range is the overlap of `engines.node` in `package.json` and in each direct devDependency recorded in `package-lock.json`; `node scripts/check-dev-instructions.cjs --node-version` checks your Node.js against those sources. The latest stable Rust is recommended.
+- Write a toolchain version in the contributor docs only as one of the fixed lines above (or `- **<devDependency>**: <locked version>`); any other version text next to Node.js, Rust, npm or a devDependency fails CI job `dev-instructions-sync`, which prints the expected line.
 - **Cargo**: included with Rust
 - **npm**: included with Node.js
 
@@ -34,7 +35,7 @@ This document explains how to participate in the project.
 git clone https://github.com/albert-einshutoin/lazy-image.git
 cd lazy-image
 
-# 2. Install Node.js dependencies
+# 2. Install dependencies
 npm install
 
 # 3. Build the native module
@@ -217,7 +218,9 @@ New features must meet **all** of these conditions:
 
 - CDN, upload pipelines, build-time optimization, etc.
 
-### 5. Does not push into sharp/jimp territory
+### 5. Does not push into general image-editing territory
+
+That territory belongs to general-purpose libraries such as sharp and jimp.
 
 The following features will **NOT** be accepted:
 
@@ -269,9 +272,10 @@ lazy-image へのコントリビューションに興味を持っていただき
 
 ### 必要なツール
 
-- **Node.js**: >= 22（公開packageの対応下限）
-- **開発用buildとtest**: ^22.14.0 || >=23.5.0 が必要（`@napi-rs/cli` 3.11.1は ^22.13.0 || >=23.5.0、`ssim.js` 5は >= 22.14）
-- **Rust**: stable (最新推奨)
+- **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
+- **Rust**: >= 1.88
+- 開発用のNode.jsの範囲は、`package.json` と、`package-lock.json` に記録された直接のdevDependenciesの `engines.node` の共通範囲。`node scripts/check-dev-instructions.cjs --node-version` で手元のNode.jsをその情報源と照合できる。Rustは最新のstableを推奨。
+- 開発者向け文書でツールの版数を書くときは、上の固定行（または `- **<devDependency>**: <ロックされた版>`）だけを使う。Node.js・Rust・npm・devDependencyを含む行にそれ以外の版数を書くと、CIジョブ `dev-instructions-sync` が期待する行を表示して失敗する。
 - **Cargo**: Rustに付属
 - **npm**: Node.jsに付属
 
@@ -282,7 +286,7 @@ lazy-image へのコントリビューションに興味を持っていただき
 git clone https://github.com/albert-einshutoin/lazy-image.git
 cd lazy-image
 
-# 2. Node.js依存関係をインストール
+# 2. 依存関係をインストール
 npm install
 
 # 3. ネイティブモジュールをビルド
@@ -460,7 +464,9 @@ docs: update README with new API examples
 
 - CDN、アップロードパイプライン、ビルド時最適化など
 
-### 5. sharp/jimp領域に踏み込まない
+### 5. 汎用の画像編集領域に踏み込まない
+
+その領域は sharp や jimp のような汎用ライブラリが担う。
 
 以下は**受け入れない**機能です：
 
