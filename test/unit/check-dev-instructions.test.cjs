@@ -14,6 +14,7 @@ const { spawnSync } = require('node:child_process');
 const {
   buildFacts,
   checkText,
+  loadFacts,
   formatRange,
   logicalLines,
   notations,
@@ -62,6 +63,8 @@ function toolsFor(text, facts) {
   return checkText(text, facts).map((finding) => finding.tool);
 }
 
+// Fixed lines for the AT_943 fixture sources. The CLI tests below run on a
+// copy of the live repository and derive their lines from its sources.
 const NODE_LINE = '- **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development';
 const RUST_LINE = '- **Rust**: >= 1.88';
 
@@ -227,7 +230,6 @@ const VERIFIER_MUTATIONS = [
   // Codex review on #946 @ 2f19a439: Japanese prose touching the tool name.
   ['codex-ja-1', C, 'Rustは1.70以上が必要です。', 1],
   ['codex-ja-2', C, '開発にはNode.js 20が必要。', 1],
-  ['fixed', SKILL, `${NODE_LINE}\n${RUST_LINE}`, 0],
 ];
 
 function repoCopy() {
@@ -246,6 +248,9 @@ function cli(root) {
 
 {
   const root = repoCopy();
+  // Expected lines come from the copied sources, so a synchronized toolchain
+  // update (sources and docs moved together) keeps these tests passing.
+  const live = Object.fromEntries(notations(loadFacts(root)).map((tool) => [tool.name, tool.lines[0]]));
   try {
     test('CLI exits 0 on an unmodified copy of the repository', () => {
       const run = cli(root);
@@ -281,8 +286,19 @@ function cli(root) {
         fs.writeFileSync(target, `${original.replace(/\n?$/, '\n\n')}Rust 1.87+\n\nnpm 10\n`);
         const run = cli(root);
         assert.equal(run.status, 1, run.stdout + run.stderr);
-        assert.match(run.stderr, /\[non-fixed-notation\] Rust: write the version only as the whole line "- \*\*Rust\*\*: >= 1\.88"; found "Rust 1\.87\+"/);
+        assert.ok(run.stderr.includes(`[non-fixed-notation] Rust: write the version only as the whole line "${live.Rust}"; found "Rust 1.87+"`), run.stderr);
         assert.match(run.stderr, /\[non-fixed-notation\] npm: state no npm version \(no source pins one\); found "npm 10"/);
+      } finally {
+        fs.writeFileSync(target, original);
+      }
+    });
+    test('CLI accepts the fixed lines built from the copied sources', () => {
+      const target = path.join(root, SKILL);
+      const original = fs.readFileSync(target, 'utf8');
+      try {
+        fs.writeFileSync(target, `${original.replace(/\n?$/, '\n\n')}${live['Node.js']}\n${live.Rust}\n`);
+        const run = cli(root);
+        assert.equal(run.status, 0, run.stdout + run.stderr);
       } finally {
         fs.writeFileSync(target, original);
       }
