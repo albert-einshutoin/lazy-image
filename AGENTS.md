@@ -7,13 +7,13 @@ Use the existing package scripts and GitHub workflows; do not duplicate their im
 | Native build | `npm run build` |
 | Complete local tests | `npm test` |
 | Existing benchmark and claim checks | `npm run test:bench` |
-| Bounded same-host A/B timing diagnostic (#913) | `npm run test:bench:paired -- --base <isolated-checkout> --candidate <isolated-checkout> --output <new-directory>`; manual `.github/workflows/benchmark-regression.yml`, `matched_diagnostic: true` |
+| Bounded same-host A/B timing diagnostic | `npm run test:bench:paired -- --base <isolated-checkout> --candidate <isolated-checkout> --output <new-directory>`; manual `.github/workflows/benchmark-regression.yml`, `matched_diagnostic: true` |
 | Compiler/quality release evidence | `npm run test:bench:release` |
 | PR impact plan and execution | `npm run ci:plan-tests`, `npm run ci:run-tests` |
 | Complete hosted validation | `.github/workflows/CI.yml`, `full_validation: true` on manual runs |
 | Scheduled benchmark evidence and artifact retention | `.github/workflows/benchmark-regression.yml` |
 | Security | `.github/workflows/security.yml` |
-| Release candidate native smoke | `.github/workflows/CI.yml` (tag or manual dry run): `stage-release-artifacts.cjs` checks six binary artifacts and packs tarballs, then `registry-native-smoke.cjs` verifies all six platforms on Node 22/24 before publish |
+| Release candidate native smoke | `.github/workflows/CI.yml` (tag or manual dry run): `stage-release-artifacts.cjs` checks six binary artifacts and packs tarballs, then `registry-native-smoke.cjs` verifies all six platforms on both CI Node versions before publish |
 | Published npm native smoke | Manually run `.github/workflows/registry-native-smoke.yml` with the exact published `version`; `node scripts/registry-native-smoke.cjs` requires `SMOKE_VERSION`, `SMOKE_EXPECTED_PLATFORM`, and optional `SMOKE_REPORT_PATH` |
 
 Review changes and run targeted checks before complete validation. Release evidence must retain failed/unmet outcomes, source/license hashes, and exact measurement scope. Expected hostile-input rejection is separate from valid-input acceptance. Unknown or unsafe impact analysis requires full validation; scheduled/main/release validation must not be reduced to a PR subset.
@@ -34,7 +34,11 @@ The verification skill is `.cursor/skills/verify-lazy-image/SKILL.md` plus `.cur
 
 | Rule | Enforced by |
 |---|---|
-| In `.cursor/skills/verify-lazy-image/` docs, line by line: every `E###` code exists in `src/error.rs` (a code right after "not" is exempt); a category next to a code matches its `ErrorCategory`; on a line mentioning crop/rotate/resize, a known `E2xx` code must be one whose `ErrorCode` name contains that operation (`Crop`/`Rotation`/`Resize`) and `E400` (`InvalidArgument`) is flagged, while other codes (e.g. `E1xx`, `E3xx`, `E9xx`) are not checked for operation fit; `encode()` result shapes match `EncodeResult` (required fields present); `keepMetadata` option names and stated defaults match `KeepMetadataOptions`. Quality ranges, sort order, other wording, runtime behaviour and omissions are not checked | `npm run check:skill-contract`; CI.yml job `verify-skill-contract` |
+| In `.cursor/skills/verify-lazy-image/` docs, line by line: every `E###` code exists in `src/error.rs` (a code right after "not" is exempt); a category next to a code matches its `ErrorCategory`; on a line mentioning crop/rotate/resize, a known `E2xx` code must be one whose `ErrorCode` name contains that operation (`Crop`/`Rotation`/`Resize`) and `E400` (`InvalidArgument`) is flagged, while other codes (e.g. `E1xx`, `E3xx`, `E9xx`) are not checked for operation fit; `encode()` result shapes match `EncodeResult` (required fields present); `keepMetadata` option names and stated defaults match `KeepMetadataOptions`. Quality ranges, sort order, other wording, runtime behaviour and omissions are not checked | `check:skill-contract` package script; CI.yml job `verify-skill-contract` |
+
+| Rule | Enforced by |
+|---|---|
+| In `AGENTS.md`, `CONTRIBUTING.md`, `docs/TROUBLESHOOTING.md` and `.cursor/skills/verify-lazy-image/` docs, a toolchain version is written only as its whole fixed line, with values from `package.json`, `package-lock.json` and `Cargo.toml`: `- **Node.js**: {engines.node} for the published package (Node.js {floor}+); {development range} for development` (the development range is the overlap of `engines.node` in `package.json` and in each direct devDependency in `package-lock.json`), `- **Rust**: >= {rust-version}`, and `- **{devDependency}**: {locked version}`. No source pins npm, so no npm version is written. Any other line that names Node.js, `package.json`, `engines.node`, Rust, cargo, rustup, npm, npx or a devDependency and holds a digit or a standalone wildcard fails with file:line and the expected line. Such a name also fails when a digit or a standalone wildcard is on another line of the same block of consecutive non-blank lines, whatever Markdown markers start those lines; fixed lines are left out on both sides. Spelled-out numbers are not checked | `scripts/check-dev-instructions.cjs`; CI.yml job `dev-instructions-sync` |
 
 ### pstack
 

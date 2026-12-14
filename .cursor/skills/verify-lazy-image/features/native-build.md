@@ -1,10 +1,12 @@
 # Native build
 
-`npm run build` (`scripts/build-native.cjs`) compiles the Rust crate in release mode and writes the platform addon `lazy-image.<platform>.node` plus `lazy-image.<platform>.node.json` (package version and sha256) at the repository root. `lib/native-loader.js` refuses to load a binary whose `.node.json` version or sha256 does not match. `index.js` and `index.d.ts` are tracked files; the build applies postbuild fixups to them but must leave them byte-identical to git.
+`npm run build` (`scripts/build-native.cjs`) compiles the Rust crate in release mode and writes the platform addon `lazy-image.<platform>.node` plus `lazy-image.<platform>.node.json` at the repository root.
+
+The `.node.json` file records the package version and sha256. `lib/native-loader.js` refuses to load a binary whose `.node.json` version or sha256 does not match. `index.js` and `index.d.ts` are tracked files; the build applies postbuild fixups to them but must leave them byte-identical to git.
 
 ## Sub-features
 
-- `build-exit` — `npm run build` exits 0
+- `build-exit` — `npm run build` succeeds
 - `build-loader-unchanged` — tracked `index.js` / `index.d.ts` are non-empty and have no staged or unstaged changes vs `HEAD`
 - `build-binary` — the `.node` file is a native library (Mach-O / ELF / PE) and `.node.json` matches it
 - `build-load` — the addon loads, exposes the public API and `version()` equals `package.json`
@@ -23,10 +25,9 @@ From the repository root, with `VERIFY_DIR` exported (see SKILL.md):
 node .cursor/skills/verify-lazy-image/scripts/verify-native-build.mjs; echo "exit=$?"
 ```
 
-The script runs the build itself (bounded to 30 minutes), writes the log to `$VERIFY_DIR/evidence/native-build.log`, and then checks the artifacts. Expected output (exit 0):
+The script runs the build itself (bounded to 30 minutes), writes the log to `$VERIFY_DIR/evidence/native-build.log`, and then checks the artifacts. Expected output (exit 0): first a `PASS:` line for the build exit (`build-exit`), then:
 
 ```
-PASS: npm run build exits 0
 PASS: tracked index.js and index.d.ts are non-empty and unchanged vs HEAD (staged or not)
 PASS: platform .node binary is a native library and its .json sha256/version match
 PASS: addon loads and exposes the public API
@@ -40,7 +41,10 @@ If the build fails, every later check prints `FAIL ... build did not succeed`; r
 ## Gotchas
 
 - **Never delete `index.js` / `index.d.ts`.** They are tracked loader files, not build outputs. Any difference from `HEAD` (`git status --porcelain`, so staged-only edits count) is a FAIL.
-- **Sizes vary by platform and toolchain.** Observed on macOS arm64: `index.js` ≈ 1.6 KB, `index.d.ts` ≈ 31 KB, `lazy-image.darwin-arm64.node` ≈ 7.5 MiB. Do not treat these as pass/fail thresholds; the script prints the actual `.node` size.
-- **macOS 27 SDK.** The symptom depends on the active linker (see SKILL.md "Common issues"). Xcode 26.x's linker with the CLT 27.0 SDK fails the build in `tikv-jemalloc-sys` (`configure: error: C compiler cannot create executables`, `exit status: 77`; the cause, `ld: tapi error: malformed file … libSystem.B.tbd`, is only in that crate's `config.log`). CLT 27 alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`) builds, but `build-load` and `build-decode` FAIL with `dlopen … mis-aligned LINKEDIT string pool`. For both, keep Xcode 26.x selected, unset `DEVELOPER_DIR`, `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, run `cargo clean`, and rerun. Do not skip `cargo clean`: an incremental rebuild reuses the artifacts from the other toolchain, and after a CLT-27 build it still gives 3 PASS / 2 FAIL. The script passes the environment through unchanged.
+- **Sizes vary by platform and toolchain.** Observed on macOS arm64: `index.js` under 2 KB, `index.d.ts` about 31 KB, `lazy-image.darwin-arm64.node` 7–8 MiB. Do not treat these as pass/fail thresholds; the script prints the actual `.node` size.
+- **macOS 27 SDK.** The symptom depends on the active linker (see SKILL.md "Common issues"). Xcode 26's linker with the CLT 27 SDK fails the build in `tikv-jemalloc-sys` (`configure: error: C compiler cannot create executables`, `exit status: 77`; the cause, `ld: tapi error: malformed file … libSystem.B.tbd`, is only in that crate's `config.log`). CLT 27 alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`) builds, but `build-load` and `build-decode` FAIL with `dlopen … mis-aligned LINKEDIT string pool`. For both, keep Xcode 26 selected, unset `DEVELOPER_DIR`, `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, clean the build (next item), and rerun. Without the clean build, an incremental rebuild after a CLT-27 build still gives 3 PASS / 2 FAIL. The script passes the environment through unchanged.
+
+- **Clean build.** Run `cargo clean` before that rebuild. Do not skip it: an incremental rebuild reuses the artifacts from the other toolchain.
+
 - **Linux binary names** (`linux-<arch>-gnu|musl`) are not resolved by the binary check; on Linux that check FAILs with a message to inspect `lazy-image.linux-*.node` manually.
 - An incremental rebuild can finish in seconds; a clean build takes minutes (about 1m20s on an M-series Mac).
