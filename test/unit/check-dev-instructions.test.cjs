@@ -137,6 +137,11 @@ const REJECTED = [
   ['two tools on one line', 'Node.js 22 and Rust 1.88', ['Node.js', 'Rust']],
   ['underscore emphasis around the tool name', '__Node.js__ `>= 22`', ['Node.js']],
   ['single underscore emphasis', '_Rust_ 1.88', ['Rust']],
+  ['Japanese particle after the tool name', 'Rustは1.70以上が必要です。', ['Rust']],
+  ['Japanese particle before the tool name', '開発にはNode.js 20が必要。', ['Node.js']],
+  ['underscore emphasis touching Japanese', '__Node.js__は22以上', ['Node.js']],
+  ['version glued to the tool name', 'Rust1.70', ['Rust']],
+  ['devDependency inside Japanese prose', '開発にはsharpの0.34が必要', ['sharp']],
 ];
 
 for (const [where, text, tools] of REJECTED) {
@@ -219,6 +224,9 @@ const VERIFIER_MUTATIONS = [
   [33, SKILL, 'Node.js **^22.14.0 || >=23.5.0**', 1],
   [34, SKILL, 'Node.js ^22.14.0 || >=23.5.0 または 22', 1],
   [35, SKILL, 'Node.js ＞＝22\nRust 1.88.0-rc.1', 1],
+  // Codex review on #946 @ 2f19a439: Japanese prose touching the tool name.
+  ['codex-ja-1', C, 'Rustは1.70以上が必要です。', 1],
+  ['codex-ja-2', C, '開発にはNode.js 20が必要。', 1],
   ['fixed', SKILL, `${NODE_LINE}\n${RUST_LINE}`, 0],
 ];
 

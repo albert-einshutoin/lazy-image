@@ -290,9 +290,15 @@ function escapeRe(text) {
 
 // A tool word must not be part of a longer name: `.node` file names,
 // `node_modules`, `foo-node` and `@types/node` (a devDependency of its own)
-// do not name Node.js.
+// do not name Node.js. Only Latin letters, digits and identifier marks
+// continue a name: Japanese prose touches tool names without a space
+// (`Rustは`, `にはNode.js`), and a version glued on after the name
+// (`Rust1.70`) still names the tool.
+const BEFORE = '(?<![\\p{Script=Latin}\\p{N}_.@/-])';
+const AFTER = '(?![\\p{Script=Latin}_-])';
+
 function wordRe(alternatives) {
-  return new RegExp(`(?<![\\p{L}\\p{N}_.@-])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}_-])`, 'iu');
+  return new RegExp(`${BEFORE}(?:${alternatives.join('|')})${AFTER}`, 'iu');
 }
 
 function notations(facts) {
@@ -301,7 +307,7 @@ function notations(facts) {
     {
       name: 'Node.js',
       // `v22.14` is how `node --version` prints a version, so it names Node.js.
-      words: new RegExp(`${wordRe(['node\\.js', 'nodejs', 'node', 'engines\\.node', 'package\\.json']).source}|(?<![\\p{L}\\p{N}_.@/-])v\\p{Nd}`, 'iu'),
+      words: new RegExp(`${wordRe(['node\\.js', 'nodejs', 'node', 'engines\\.node', 'package\\.json']).source}|${BEFORE}v\\p{Nd}`, 'iu'),
       lines: [`- **Node.js**: ${published.text} for the published package (Node.js ${floorText(published.range, published.text)}+); ${facts.dev.text} for development`],
     },
     {
@@ -318,7 +324,7 @@ function notations(facts) {
   for (const [name, pkg] of [...facts.packages].sort(([a], [b]) => a.localeCompare(b))) {
     tools.push({
       name,
-      words: new RegExp(`(?<![\\p{L}\\p{N}_.@/-])${escapeRe(name)}(?![\\p{L}\\p{N}_-])`, 'iu'),
+      words: new RegExp(`${BEFORE}${escapeRe(name)}${AFTER}`, 'iu'),
       lines: [`- **${name}**: ${pkg.version}`],
     });
   }
@@ -333,7 +339,7 @@ const FENCE_RE = /^\s*(```|~~~)/;
 // row, quote, fence, or HTML.
 const BLOCK_START_RE = /^\s*(?:$|#{1,6}\s|[-*+]\s|\d+[.)]\s|\||>|```|~~~|<)/;
 const ORDERED_MARKER_RE = /^(\s*)\d+[.)](?=\s)/;
-const VERSION_TEXT_RE = /\p{Nd}|(?<![\p{L}\p{N}_*＊])[*xX＊](?![\p{L}\p{N}_*＊])/u;
+const VERSION_TEXT_RE = /\p{Nd}|(?<![\p{Script=Latin}\p{N}_*＊])[*xX＊](?![\p{Script=Latin}\p{N}_*＊])/u;
 
 function logicalLines(text) {
   const units = [];
@@ -370,7 +376,7 @@ function logicalLines(text) {
 // `__Node.js__` and `_Rust_` are Markdown emphasis; the delimiters would
 // otherwise read as identifier characters and hide the tool name. Underscores
 // inside a word (`node_modules`) are kept.
-const EMPHASIS_UNDERSCORE_RE = /(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu;
+const EMPHASIS_UNDERSCORE_RE = /(?<![\p{Script=Latin}\p{N}])_+|_+(?![\p{Script=Latin}\p{N}])/gu;
 
 function unwrapUnderscores(text) {
   return text.replace(EMPHASIS_UNDERSCORE_RE, ' ');
