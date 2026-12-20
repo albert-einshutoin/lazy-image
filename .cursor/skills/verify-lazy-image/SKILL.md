@@ -13,7 +13,7 @@ lazy-image is a library; there is no service to keep running.
 
 **Prerequisites**
 
-- Node.js 22+ on PATH
+- Node.js `^22.14.0 || >=23.5.0` on PATH (`package.json` requires `>= 22`, `@napi-rs/cli` 3.12.0 declares `^20.17.0 || ^22.13.0 || >= 23.5.0`, and `ssim.js` 5 declares `>=22.14`)
 - Rust toolchain (`cargo --version`; Cargo.toml declares 1.88+, run `rustup update stable` on edition2024 errors) and a C toolchain (Xcode Command Line Tools on macOS, `build-essential` on Linux, MSVC on Windows)
 - `nasm`: the AVIF encoder (rav1e, `asm` feature) assembles with nasm on x86_64 hosts. On macOS arm64 the build succeeds without it.
 - `exiftool` (optional): only used for one cross-check in `security-defaults`; when missing that check prints SKIP.
@@ -35,7 +35,7 @@ mkdir -p "$VERIFY_DIR"
 Read-only checks before a run:
 
 ```bash
-node --version                                                  # v22.x or newer
+node --version                                                  # ^22.14.0 || >=23.5.0
 node -e "const { ImageEngine } = require('./index'); console.log('ImageEngine:', typeof ImageEngine)"
 ls test/fixtures/test_100KB_1057x1057.jpg test/fixtures/test_100KB_1188x1188.png test/fixtures/test_3.2MB_5000x5000.jpg test/fixtures/test_with_exif.jpg
 node bin/lazy-image.js 2>&1 | head -2; node bin/lazy-image.js >/dev/null 2>&1; echo "cli-exit=$?"
@@ -43,7 +43,7 @@ node bin/lazy-image.js 2>&1 | head -2; node bin/lazy-image.js >/dev/null 2>&1; e
 
 Expected:
 
-- `v22.` or higher
+- `v22.14.0` or higher in `v22.x`, or `v23.5.0` or higher
 - `ImageEngine: function` (if this fails, build first)
 - all four fixture paths listed, no `No such file`
 - CLI line 1: `Expected the compile command and exactly one input path.`
@@ -81,12 +81,12 @@ Thrown errors carry `err.errorCode` (stable code), `err.code` (e.g. `LAZY_IMAGE_
 
 | Code | Category | Cause |
 |---|---|---|
-| E101 | ResourceLimit | input file not found / unreadable |
+| E101 | ResourceLimit | `inspectFile()` of a missing or unreadable file (`ImageEngine.fromPath()` / `fromPathAsync()` of a missing file give E100 UserError instead) |
 | E111 | CodecError | `inspect()` / `inspectFile()` of a recognized but unsupported format (AVIF, GIF) |
 | E123 | ResourceLimit | firewall rejection (pixel/byte limit, ICC under `strict`) |
 | E131 | CodecError | undecodable bytes (`inspect()` of non-image data; `ImageEngine` decode of truncated data); AVIF input decoded through `ImageEngine` (e.g. `fromPathAsync(avif).toBuffer()`) |
 | E200 | UserError | crop out of bounds |
-| E202 | UserError | rotation not a multiple of 90° |
+| E202 | UserError | rotation angle other than 0, ±90, ±180, ±270 (e.g. 45 or 360) |
 | E301 | ResourceLimit | compile commit failed (output directory already exists) |
 | E400 | UserError | invalid argument (quality 0/101, empty widths, loosening public-upload) |
 
@@ -127,7 +127,10 @@ See [features/README.md](./features/README.md):
 
 ## Common issues
 
-- **Link fails with the macOS 27.0 SDK**: build against an older installed SDK, e.g. `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, then rerun the native build script.
+- **Build or load fails with the macOS 27.0 SDK**: the symptom depends on which linker is active (check `xcode-select -p`, `xcrun --show-sdk-path`, `ld -v`). Observed on macOS 27 arm64 with Command Line Tools 27.0 and Xcode 26.5 installed:
+  - Xcode 26.x selected (`ld-1267`) while `xcrun --show-sdk-path` resolves to the CLT 27.0 SDK: the build fails first in `tikv-jemalloc-sys` (`configure: error: C compiler cannot create executables`, `exit status: 77`); its `config.log` shows `ld: tapi error: malformed file … MacOSX27.0.sdk/usr/lib/libSystem.B.tbd … unknown architecture`.
+  - CLT 27 alone (`DEVELOPER_DIR=/Library/Developer/CommandLineTools`, `ld-27037.1`): `npm run build` exits 0 and the binary check passes, but loading the addon fails with `dlopen … mis-aligned LINKEDIT string pool`.
+  - Both: keep Xcode 26.x selected, unset `DEVELOPER_DIR`, `export SDKROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk`, run `cargo clean` from the repository root, then rerun the native build script. The clean build is required: without it Cargo reuses the artifacts linked under the other toolchain and `build-load` / `build-decode` still FAIL with the LINKEDIT error.
 - **`Native binding metadata/version mismatch`**: the `.node` file does not match its `.node.json` or `package.json` version; rebuild this revision.
 - **ABI errors after switching Node versions**: rebuild.
 - **Missing fixtures**: the fixtures are tracked in git under `test/fixtures/`; restore them with `git checkout -- test/fixtures`.

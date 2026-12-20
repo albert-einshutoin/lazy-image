@@ -5,6 +5,8 @@ import sharp from 'sharp';
 
 const require = createRequire(import.meta.url);
 const { ssim } = require('ssim.js');
+// Reports record the installed scorer, not the version the saved history used.
+export const ssimVersion = require('ssim.js/package.json').version;
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const ssimOptions = Object.freeze({
   windowSize: 8, k1: 0.01, k2: 0.03, bitDepth: 8,

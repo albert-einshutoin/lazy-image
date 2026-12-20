@@ -30,6 +30,12 @@ These rules apply to every agent working in this repository.
 
 The verification skill is `.cursor/skills/verify-lazy-image/SKILL.md` plus `.cursor/skills/verify-lazy-image/features/` (added by PR #932). Read it as a file; do not call it by skill name.
 
+### Rules and what enforces them
+
+| Rule | Enforced by |
+|---|---|
+| In `.cursor/skills/verify-lazy-image/` docs, line by line: every `E###` code exists in `src/error.rs` (a code right after "not" is exempt); a category next to a code matches its `ErrorCategory`; on a line mentioning crop/rotate/resize, a known `E2xx` code must be one whose `ErrorCode` name contains that operation (`Crop`/`Rotation`/`Resize`) and `E400` (`InvalidArgument`) is flagged, while other codes (e.g. `E1xx`, `E3xx`, `E9xx`) are not checked for operation fit; `encode()` result shapes match `EncodeResult` (required fields present); `keepMetadata` option names and stated defaults match `KeepMetadataOptions`. Quality ranges, sort order, other wording, runtime behaviour and omissions are not checked | `npm run check:skill-contract`; CI.yml job `verify-skill-contract` |
+
 ### pstack
 
 pstack (Lauren Tan, MIT) is used from the copy kept with the dev-loop rules outside this repo. Agents read its files directly, even when they cannot call its skills by name. The main ones:

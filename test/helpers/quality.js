@@ -1,6 +1,19 @@
 const sharp = require('sharp');
 const { ssim } = require('ssim.js');
 
+// ssim.js 5 defaults to Gaussian SSIM; Weber keeps scores comparable with the
+// 3.5.0 baselines and thresholds. Weber also selects the 3.5.0 downsampling.
+const SSIM_ALGORITHM = 'weber';
+const SSIM_MAX_WINDOW = 8;
+const SSIM_MAX_SIZE = 256;
+
+// ssim.js 5 rejects windows larger than the downsampled image, so tiny inputs
+// (e.g. 1x1) shrink the window instead of failing.
+function ssimWindowSize(width, height) {
+    const factor = Math.max(1, Math.round(Math.min(width, height) / SSIM_MAX_SIZE));
+    return Math.min(SSIM_MAX_WINDOW, Math.ceil(width / factor), Math.ceil(height / factor));
+}
+
 /**
  * Decode an encoded image buffer into RGBA raw pixels.
  * @param {Buffer} buffer
@@ -52,12 +65,13 @@ async function calculateSsim(a, b) {
     }
     const dataA = new Uint8ClampedArray(imgA.data.buffer, imgA.data.byteOffset, imgA.data.byteLength);
     const dataB = new Uint8ClampedArray(imgB.data.buffer, imgB.data.byteOffset, imgB.data.byteLength);
-    const result = await ssim(
-        { data: dataA, width: imgA.info.width, height: imgA.info.height },
-        { data: dataB, width: imgB.info.width, height: imgB.info.height },
-        { windowSize: 8 }
+    const { width, height } = imgA.info;
+    const result = ssim(
+        { data: dataA, width, height },
+        { data: dataB, width, height },
+        { ssim: SSIM_ALGORITHM, windowSize: ssimWindowSize(width, height), maxSize: SSIM_MAX_SIZE }
     );
-    return result.ssim ?? result.mssim ?? result.mean ?? result.value;
+    return result.mssim;
 }
 
 /**

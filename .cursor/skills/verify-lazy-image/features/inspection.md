@@ -46,5 +46,5 @@ SUMMARY: 8 pass, 0 fail, 0 skip
 - The timing check is not evidence of header-only reading; the truncated-file check is.
 - Invalid bytes give `E131`, not E415. Recognized-but-unsupported formats (AVIF, GIF) give `E111 Unsupported image format: <fmt>`.
 - `inspect()` / `inspectFile()` are synchronous; they throw rather than reject.
-- `orientation` is omitted when the file has no EXIF orientation (`orientationKnown: false`).
+- `orientation` is omitted both when it is absent and when it is unknown; read `orientationKnown` to tell them apart. A small file with no EXIF (a 64x64 JPEG, PNG or WebP) reports `orientationKnown: true`. The EXIF scan is capped at 64 KiB, so a larger JPEG with no EXIF segment, such as `test_100KB_1057x1057.jpg`, reports `orientationKnown: false`.
 - `inspectFile()` of a missing file reports category ResourceLimit (2) with `E101`.
