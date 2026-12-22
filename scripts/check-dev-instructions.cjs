@@ -29,7 +29,8 @@
 // verify-lazy-image skill docs, a line that names a covered tool fails unless
 // it equals one fixed notation, when it holds version text itself or when
 // another line of its block holds version text. Version text is any digit
-// (any script) or a standalone wildcard (`*`, `x`, `X`, `＊`). A block is a run
+// (any script) or a standalone wildcard (`*`, `x`, `X`, `＊`), also when it is
+// emphasized (`**x**`); the marks of a `*...*` pair are not wildcards. A block is a run
 // of consecutive non-blank physical lines; Markdown structure (`>`, list
 // markers, HTML, indentation, code fences) is not interpreted, so no marker
 // can split a tool name from a version on the next line. Fixed lines are left
@@ -225,12 +226,93 @@ function readJson(root, relative) {
   }
 }
 
+// TOML tokens, matched at one position. Only the structure is read (where each
+// key, string, array and comment starts and ends), so text inside a string or
+// comment cannot pass for a key. Escapes in strings are not decoded.
+const TOML_BLANK_RE = /(?:[ \t\r\n]|#[^\n]*)*/y;
+const TOML_LINE_END_RE = /[ \t]*(?:#[^\n]*)?(?:\r?\n|$)/y;
+const TOML_KEY_RE = /[ \t]*(?:([A-Za-z0-9_-]+)|"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)')[ \t]*/y;
+const TOML_STRING_RE = /"""(?:\r?\n)?((?:[^\\]|\\[\s\S])*?"{0,2})"""(?!")|'{3}(?:\r?\n)?([\s\S]*?'{0,2})'{3}(?!')|"(?!"")((?:[^"\\\n]|\\.)*)"|'(?!'')([^'\n]*)'/y;
+const TOML_BARE_RE = /[^\s"'#,[\]{}=]+(?: [^\s"'#,[\]{}=]+)?/y;
+
+// Yields each statement as { path: [table and key names], string: raw string
+// value or null }. Anything it cannot delimit is a source error.
+function tomlStatements(text) {
+  let at = 0;
+  const fail = () => {
+    throw new SourceError(`could not parse ${SOURCES.cargoToml} at line ${text.slice(0, at).split('\n').length}`);
+  };
+  const take = (re) => {
+    re.lastIndex = at;
+    const match = re.exec(text);
+    if (match) at = re.lastIndex;
+    return match;
+  };
+  const eat = (literal) => {
+    if (!text.startsWith(literal, at)) return false;
+    at += literal.length;
+    return true;
+  };
+  const keyPath = () => {
+    const names = [];
+    do {
+      const key = take(TOML_KEY_RE) ?? fail();
+      names.push(key[1] ?? key[2] ?? key[3]);
+    } while (eat('.'));
+    return names;
+  };
+  const value = () => {
+    const string = take(TOML_STRING_RE);
+    if (string) return string.slice(1).find((part) => part !== undefined);
+    const inline = eat('{');
+    if (!inline && !eat('[')) {
+      if (!take(TOML_BARE_RE)) fail();
+      return null;
+    }
+    const close = inline ? '}' : ']';
+    take(TOML_BLANK_RE);
+    while (!eat(close)) {
+      if (inline) {
+        keyPath();
+        if (!eat('=')) fail();
+        take(TOML_BLANK_RE);
+      }
+      value();
+      take(TOML_BLANK_RE);
+      if (!eat(',') && !text.startsWith(close, at)) fail();
+      take(TOML_BLANK_RE);
+    }
+    return null;
+  };
+
+  const statements = [];
+  let table = [];
+  for (take(TOML_BLANK_RE); at < text.length; take(TOML_BLANK_RE)) {
+    if (eat('[')) {
+      const close = eat('[') ? ']]' : ']';
+      table = keyPath();
+      if (!eat(close)) fail();
+    } else {
+      const key = keyPath();
+      if (!eat('=')) fail();
+      take(/[ \t]*/y);
+      statements.push({ path: [...table, ...key], string: value() });
+    }
+    if (!take(TOML_LINE_END_RE)) fail();
+  }
+  return statements;
+}
+
+function parseRustVersion(text) {
+  const found = tomlStatements(text).filter(({ path: [table, key] }) => table === 'package' && key === 'rust-version');
+  if (found.length !== 1 || found[0].path.length !== 2 || found[0].string === null) {
+    throw new SourceError(`${SOURCES.cargoToml} must state [package] rust-version once, as a string`);
+  }
+  return found[0].string;
+}
+
 function readRustVersion(root) {
-  const text = fs.readFileSync(path.join(root, SOURCES.cargoToml), 'utf8').replace(/\r\n/g, '\n');
-  const pkg = /^\[package\]\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(text);
-  const match = pkg && /^rust-version\s*=\s*"([^"]+)"\s*$/m.exec(pkg[1]);
-  if (!match) throw new SourceError(`could not read [package] rust-version from ${SOURCES.cargoToml}`);
-  return match[1];
+  return parseRustVersion(fs.readFileSync(path.join(root, SOURCES.cargoToml), 'utf8'));
 }
 
 // Builds the facts from raw source contents, so tests can pin historical
@@ -292,13 +374,15 @@ function escapeRe(text) {
 }
 
 // A tool word must not be part of a longer name: `.node` file names,
-// `node_modules`, `foo-node` and `@types/node` (a devDependency of its own)
-// do not name Node.js. Only Latin letters, digits and identifier marks
+// `node_modules`, `foo-node`, `node-gyp` and `@types/node` (a devDependency of
+// its own) do not name Node.js. Only Latin letters, digits and identifier marks
 // continue a name: Japanese prose touches tool names without a space
-// (`Rustは`, `にはNode.js`), and a version glued on after the name
-// (`Rust1.70`) still names the tool.
-const BEFORE = '(?<![\\p{Script=Latin}\\p{N}_.@/-])';
-const AFTER = '(?![\\p{Script=Latin}_-])';
+// (`Rustは`, `にはNode.js`), and a version joined on after the name
+// (`Rust1.70`, `Rust-1.70`, `node-v20`) still names the tool. A slash separates
+// names and path parts (`Python/Rust`, `./package.json`); it continues a name
+// only after an npm scope.
+const BEFORE = '(?<![\\p{Script=Latin}\\p{N}_.@-])(?<!@[a-z0-9._~-]+/)';
+const AFTER = '(?!\\p{Script=Latin}|[_-](?!v?\\p{Nd}))';
 
 function wordRe(alternatives) {
   return new RegExp(`${BEFORE}(?:${alternatives.join('|')})${AFTER}`, 'iu');
@@ -337,7 +421,44 @@ function notations(facts) {
 // ---------------------------------------------------------------------------
 // Check.
 
-const VERSION_TEXT_RE = /\p{Nd}|(?<![\p{Script=Latin}\p{N}_*＊])[*xX＊](?![\p{Script=Latin}\p{N}_*＊])/u;
+// Version text: a digit, or a wildcard that is not part of a word. `*` is also
+// the emphasis mark, so asterisks around `x` or `＊` do not hide them, while a
+// `*` counts only outside an emphasis pair (see markLiteralAsterisks), alone or
+// as a run that touches no text.
+const VERSION_TEXT_RE = new RegExp([
+  '\\p{Nd}',
+  '(?<![\\p{Script=Latin}\\p{N}_])[xX](?![\\p{Script=Latin}\\p{N}_])',
+  '(?<![\\p{Script=Latin}\\p{N}_＊])＊(?![\\p{Script=Latin}\\p{N}_＊])',
+  '(?<![\\p{Script=Latin}\\p{N}_*＊])\\*(?![\\p{Script=Latin}\\p{N}_*＊])',
+  '(?<!\\S)\\*+(?!\\S)',
+].join('|'), 'u');
+
+// One `*...*` pair on a line, or a code span (matched first, kept as it is).
+// The marks must touch text on the inside: a letter, digit, bracket, quote or
+// code span. Next to punctuation they must also have a space, punctuation or
+// the line edge outside, as in CommonMark. So `*`, (*), "*" and `は*、` stay
+// literal wildcards even when a line has two of them.
+// `は*で、npmは*です` is one emphasis pair to Markdown, which shows no asterisk, so
+// it counts as emphasis here too.
+const CODE_SPAN = '(?<!`)(?<ticks>`+)(?!`).*?(?<!`)\\k<ticks>(?!`)';
+const EMPHASIS_ASTERISK_RE = new RegExp(
+  `${CODE_SPAN}|`
+  + '(?<![*\\\\])\\*(?:(?=[\\p{L}\\p{N}])|(?<=(?:^|[\\s\\p{P}\\p{S}])\\*)(?=[\\p{Ps}\\p{Pi}`])|(?<=(?:^|[\\s\\p{Ps}\\p{Pi}])\\*)(?=["\']))'
+  + '(?<inner>(?:`[^`]*`|[^*`]|(?<!\\*)\\*{2,}(?!\\*))+?)'
+  + '(?:(?<=[\\p{L}\\p{N}])\\*|(?<=[\\p{Pe}\\p{Pf}`.!?。！？])\\*(?=$|[\\s\\p{P}\\p{S}])|(?<=["\'])\\*(?=$|[\\s\\p{Pe}\\p{Pf}.,。、]))(?!\\*)',
+  'gu',
+);
+
+// Drops the marks of emphasis pairs and keeps `\*`, an asterisk by escape, as a
+// wildcard of its own.
+function markLiteralAsterisks(text) {
+  return text
+    .replace(EMPHASIS_ASTERISK_RE, (match, ...rest) => {
+      const { inner } = rest[rest.length - 1];
+      return inner === undefined ? match : ` ${inner} `;
+    })
+    .replace(/\\\*/g, ' ＊');
+}
 
 // `__Node.js__` and `_Rust_` are Markdown emphasis; the delimiters would
 // otherwise read as identifier characters and hide the tool name. Underscores
@@ -376,7 +497,7 @@ function checkText(text, facts, tools = notations(facts)) {
     // version text to the lines around it.
     const lines = block.filter((entry) => !fixed.has(entry.text)).map((entry) => {
       const plain = unwrapUnderscores(entry.text);
-      return { ...entry, plain, version: VERSION_TEXT_RE.test(plain) };
+      return { ...entry, plain, version: VERSION_TEXT_RE.test(markLiteralAsterisks(plain)) };
     });
     for (const entry of lines) {
       const elsewhere = entry.version ? null : lines.find((other) => other.version);
@@ -404,11 +525,14 @@ function listDocs(root) {
   });
 }
 
+// Markdown file extensions, in any letter case.
+const MARKDOWN_FILE_RE = /\.(?:md|markdown|mdown|mkdn?|mdx)$/i;
+
 function listMarkdown(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) return listMarkdown(full);
-    return entry.name.endsWith('.md') ? [full] : [];
+    return MARKDOWN_FILE_RE.test(entry.name) ? [full] : [];
   }).sort();
 }
 
@@ -474,4 +598,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { blocks, buildFacts, checkRoot, checkText, loadFacts, notations, parseRange, formatRange, satisfies };
+module.exports = { blocks, buildFacts, checkRoot, checkText, loadFacts, notations, parseRange, parseRustVersion, formatRange, satisfies };

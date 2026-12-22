@@ -20,6 +20,7 @@ const {
   formatRange,
   notations,
   parseRange,
+  parseRustVersion,
   satisfies,
 } = require('../../scripts/check-dev-instructions.cjs');
 
@@ -119,6 +120,12 @@ const ACCEPTED = [
   ['spelled-out numbers are not checked', 'Node.js twenty-two'],
   ['a tool line next to fixed lines only', `${NODE_LINE}\n${RUST_LINE}\n- Put Node.js on PATH and Rust via rustup.`],
   ['a blank line between a tool and version text', 'Run `npm ci` first.\n\nQuality is 80 by default.'],
+  ['single-asterisk emphasis on Japanese text', 'Node.js は *必須* です。'],
+  ['single-asterisk emphasis touching Japanese prose', 'Node.jsは*必須*です。'],
+  ['single-asterisk emphasis on brackets, quotes and code', 'Node.js: *「必須」* and *"required"* and *`npm ci`*'],
+  ['strong emphasis inside single-asterisk emphasis', 'Node.js は *必ず **先に** 入れる* こと。'],
+  ['a scoped package that is not a devDependency', 'Install @other/node 20.'],
+  ['a longer hyphenated name', 'Use node-gyp 10 and cargo-audit 0.21.'],
 ];
 
 for (const [where, line] of ACCEPTED) {
@@ -163,6 +170,25 @@ const REJECTED = [
   ['heading above the version', '## Node.js\n22 or newer', ['Node.js']],
   ['a step comment above a command in a code fence', '```bash\n# 2. Install dependencies\nnpm install\n```', ['npm']],
   ['a table row next to a row with digits', '| Node.js | required |\n| Rust | 1.70 |', ['Node.js', 'Rust']],
+  ['a relative path to a named file', 'The published runtime minimum in ./package.json is >= 18.', ['Node.js']],
+  ['a nested path to a named file', 'See wasm/Cargo.toml: 1.70', ['Rust']],
+  ['a slash between two names', 'Install Python/Rust 1.70+ before building.', ['Rust']],
+  ['slashes between covered tools', 'Node.js/Rust/npm 10', ['Node.js', 'Rust', 'npm']],
+  ['a version joined to the name by a hyphen', 'Install Rust-1.70 before building.', ['Rust']],
+  ['a release archive name', 'Download node-v20.11.0-darwin-arm64.tar.gz.', ['Node.js']],
+  ['strong emphasis on x', 'Node.js **x** is required for development.', ['Node.js']],
+  ['emphasis on x', 'Node.js *x* is required.', ['Node.js']],
+  ['strong emphasis on a fullwidth wildcard', 'Node.js **＊** is required.', ['Node.js']],
+  ['strong emphasis on an escaped wildcard', 'Node.js **\\*** is required.', ['Node.js']],
+  ['strong emphasis on a wildcard in code', 'Node.js **`*`** is required.', ['Node.js']],
+  ['a run of asterisks touching no text', 'Node.js ***** is required.', ['Node.js']],
+  // Two literal wildcards on one line are not one emphasis span.
+  ['two wildcards in code', 'Node.js `*` or `*`', ['Node.js']],
+  ['two wildcards in brackets', 'Node.js (*) or (*)', ['Node.js']],
+  ['two wildcards in quotes', 'Node.js "*" or "*"', ['Node.js']],
+  ['two wildcards before punctuation', 'Node.jsは*、npmは*。', ['Node.js', 'npm']],
+  ['two wildcards after spaces', 'Node.js *, npm *', ['Node.js', 'npm']],
+  ['a wildcard next to emphasis', 'Node.js は *必須* で * を許容', ['Node.js']],
   ['a fixed line does not hide a split below it', `${RUST_LINE}\nNode.js\n20 or newer`, ['Node.js']],
 ];
 
@@ -209,10 +235,45 @@ test('Doctor range algebra follows npm partial bounds', () => {
   assert.throws(() => parseRange('>=22.0.0-beta'), /unsupported comparator/);
 });
 
+// Cargo.toml text -> the rust-version Cargo reads, or null when the check must
+// stop with a source error instead of guessing.
+const CARGO_TOML = [
+  ['a plain value', '[package]\nname = "a"\nrust-version = "1.89"\n', '1.89'],
+  ['a trailing comment', '[package]\nrust-version = "1.89" # MSRV\n', '1.89'],
+  ['CRLF line ends', '[package]\r\nrust-version = "1.89"\r\n', '1.89'],
+  ['a comment after the header', '[package] # main\nrust-version = "1.89"\n', '1.89'],
+  ['spaces inside the header', '[ package ]\nrust-version="1.89"', '1.89'],
+  ['a literal string and a quoted key', "[package]\n'rust-version' = '1.89'\n", '1.89'],
+  ['a dotted key at the root', 'package.rust-version = "1.89"\n', '1.89'],
+  ['an old value inside a multi-line basic string', '[package]\ndescription = """\nrust-version = "1.88"\n"""\nrust-version = "1.89"\n', '1.89'],
+  ['an old value inside a multi-line literal string', "[package]\ndescription = '''\nrust-version = \"1.88\"\n'''\nrust-version = \"1.89\"\n", '1.89'],
+  ['a table header inside a multi-line string', '[package]\ndescription = """\n[lib]\n"""\nrust-version = "1.89"\n', '1.89'],
+  ['a [package] header inside a multi-line string', '[lib]\ndoc = """\n[package]\nrust-version = "1.88"\n"""\n[package]\nrust-version = "1.89"\n', '1.89'],
+  ['an escaped quote before the end of a string', '[package]\ndescription = "a \\" # b"\nrust-version = "1.89"\n', '1.89'],
+  ['a multi-line string ending in a quote', '[package]\ndescription = """say "hi""""\nrust-version = "1.89"\n', '1.89'],
+  ['arrays with comments, brackets and line starts like headers', '[package]\ninclude = [\n  "a]", # ]\n  "[b]",\n]\nrust-version = "1.89"\n', '1.89'],
+  ['a commented-out old value', '[package]\n# rust-version = "1.88"\nrust-version = "1.89"\n', '1.89'],
+  ['the same key in another table', '[package.metadata.x]\nrust-version = "1.88"\n[[bin]]\nrust-version = "1.87"\n[package]\nrust-version = "1.89"\n', '1.89'],
+  ['no rust-version', '[package]\nname = "a"\n', null],
+  ['only a commented-out value', '[package]\n# rust-version = "1.88"\n', null],
+  ['a value inherited from the workspace', '[package]\nrust-version.workspace = true\n', null],
+  ['a value that is not a string', '[package]\nrust-version = 1.89\n', null],
+  ['a duplicate key', '[package]\nrust-version = "1.88"\nrust-version = "1.89"\n', null],
+  ['an unterminated string', '[package]\nrust-version = "1.89"\ndescription = """\n', null],
+  ['text after the value', '[package]\nrust-version = "1.89" "1.88"\n', null],
+];
+
+for (const [where, text, expected] of CARGO_TOML) {
+  test(`rust-version from Cargo.toml with ${where}: ${expected ?? 'source error'}`, () => {
+    if (expected === null) assert.throws(() => parseRustVersion(text), /Cargo\.toml/);
+    else assert.equal(parseRustVersion(text), expected);
+  });
+}
+
 // Verifier mutations on #946 (rows 1-9 @ e0742f3, 10-14 @ 4f97f27, 15-25 @
 // 6c9a1e1, 26-28 writer rows, 29-35 @ a70148c): each line is appended to one
 // doc in a copy of the repository and the CLI exit code is compared (0 pass,
-// 1 finding). Only row 29 states no version, so only it passes.
+// 1 finding). Only rows 29 and ja-emphasis state no version, so only they pass.
 const SKILL = '.cursor/skills/verify-lazy-image/SKILL.md';
 const C = 'CONTRIBUTING.md';
 const T = 'docs/TROUBLESHOOTING.md';
@@ -261,6 +322,11 @@ const VERIFIER_MUTATIONS = [
   ['codex-quote-node', C, '> Node.js\n> 20 or newer is required for development.', 1],
   ['codex-quote-rust', C, '> Building requires Rust\n> 1.70 or newer.', 1],
   ['nested-list', SKILL, '- Node.js\n  - 20 or newer', 1],
+  // Codex verification and review on #946 @ 8cdca7bf.
+  ['path-manifest', C, 'The published runtime minimum in ./package.json is >= 18.', 1],
+  ['slash-rust', C, 'Install Python/Rust 1.70+ before building.', 1],
+  ['ja-emphasis', C, 'Node.js は *必須* です。', 0],
+  ['codex-strong-x', C, 'Node.js **x** is required for development.', 1],
   ['html-block', T, '<details>\n<summary>Rust</summary>\n1.70 or newer\n</details>', 1],
 ];
 
@@ -333,6 +399,39 @@ function cli(root) {
         fs.writeFileSync(target, `${original.replace(/\n?$/, '\n\n')}${live['Node.js']}\n${live.Rust}\n`);
         const run = cli(root);
         assert.equal(run.status, 0, run.stdout + run.stderr);
+      } finally {
+        fs.writeFileSync(target, original);
+      }
+    });
+    for (const name of ['setup.md', 'setup.MD', 'setup.Markdown']) {
+      test(`CLI checks a skill file named ${name}`, () => {
+        const relative = `.cursor/skills/verify-lazy-image/features/${name}`;
+        const target = path.join(root, relative);
+        try {
+          fs.writeFileSync(target, 'Rust 1.70+\n');
+          const run = cli(root);
+          assert.equal(run.status, 1, run.stdout + run.stderr);
+          assert.ok(run.stderr.includes(`${relative}:1: [non-fixed-notation] Rust`), run.stderr);
+        } finally {
+          fs.rmSync(target, { force: true });
+        }
+      });
+    }
+    test('CLI reads the rust-version Cargo reads', () => {
+      const target = path.join(root, 'Cargo.toml');
+      const original = fs.readFileSync(target, 'utf8');
+      const current = loadFacts(root).rust.version;
+      const line = `rust-version = "${current}"`;
+      assert.equal(original.split(line).length, 2);
+      try {
+        fs.writeFileSync(target, original.replace(line, `${line} # MSRV`));
+        const commented = cli(root);
+        assert.equal(commented.status, 0, commented.stdout + commented.stderr);
+        // The docs still state the old value, which now only a string holds.
+        fs.writeFileSync(target, original.replace(line, `metadata.note = """\n${line}\n"""\nrust-version = "9.99"`));
+        const raised = cli(root);
+        assert.equal(raised.status, 1, raised.stdout + raised.stderr);
+        assert.ok(raised.stderr.includes('"- **Rust**: >= 9.99"'), raised.stderr);
       } finally {
         fs.writeFileSync(target, original);
       }
