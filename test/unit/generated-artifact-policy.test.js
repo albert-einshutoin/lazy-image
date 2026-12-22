@@ -17,7 +17,7 @@ const workflow = fs
   .readFileSync(path.join(root, '.github/workflows/CI.yml'), 'utf8')
   .replace(/\r\n/g, '\n')
 
-const napiCliVersion = '3.11.1'
+const napiCliVersion = '3.12.0'
 assert.equal(
   packageJson.devDependencies['@napi-rs/cli'],
   napiCliVersion,
