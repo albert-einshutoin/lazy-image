@@ -24,24 +24,24 @@ This document explains how to participate in the project.
 - **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
 - **Rust**: >= 1.88
 - The development Node.js range is the overlap of `engines.node` in `package.json` and in each direct devDependency recorded in `package-lock.json`; `node scripts/check-dev-instructions.cjs --node-version` checks your Node.js against those sources. The latest stable Rust is recommended.
-- Write a toolchain version in the contributor docs only as one of the fixed lines above (or `- **<devDependency>**: <locked version>`); any other version text next to Node.js, Rust, npm or a devDependency, on the same line or on another line of the same block of non-blank lines, fails CI job `dev-instructions-sync`, which prints the expected line.
+- CI job `dev-instructions-sync` compares every line in the contributor docs that begins with `- **<tool>**:` (Node.js, Rust or a direct devDependency) with `package.json`, `package-lock.json` and `Cargo.toml`, and prints the expected line on a mismatch. No such line is accepted for npm or npx, which no source pins. Versions written in any other form are not checked, so prefer these lines.
 - **Cargo**: included with Rust
-- **npm**: included with Node.js
+- npm is included with Node.js
 
 ### Setup Steps
 
 ```bash
-# Clone the repository
+# 1. Clone the repository
 git clone https://github.com/albert-einshutoin/lazy-image.git
 cd lazy-image
 
-# Install dependencies
+# 2. Install Node.js dependencies
 npm install
 
-# Build the native module
+# 3. Build the native module
 npm run build
 
-# Run tests to verify your environment
+# 4. Run tests to verify your environment
 npm test
 ```
 
@@ -83,22 +83,22 @@ npm run test:stress:napi
 ### PR Creation Workflow
 
 ```bash
-# Get the latest from main
+# 1. Get the latest from main
 git checkout main
 git pull --ff-only origin main
 
-# Create a working branch (include issue number)
+# 2. Create a working branch (include issue number)
 git checkout -b feature/123-add-new-feature
 
-# Implement your changes
+# 3. Implement your changes
 
-# Run tests
+# 4. Run tests
 npm test
 
-# Commit (Conventional Commits recommended)
+# 5. Commit (Conventional Commits recommended)
 git commit -m "feat: add new feature (#123)"
 
-# Push and create PR
+# 6. Push and create PR
 git push origin feature/123-add-new-feature
 gh pr create --base main --title "feat: add new feature" --body "Closes #123"
 ```
@@ -165,19 +165,19 @@ docs: update README with new API examples
 
 When reporting a bug, please include:
 
-- **Environment Information**
+1. **Environment Information**
    - OS (macOS, Linux, Windows) and version
    - Node.js version
    - lazy-image version
 
-- **Reproduction Steps**
+2. **Reproduction Steps**
    - Minimal code to reproduce the issue
    - Input image used (if possible)
 
-- **Expected Behavior**
+3. **Expected Behavior**
    - What should have happened
 
-- **Actual Behavior**
+4. **Actual Behavior**
    - What actually happened (include error messages)
 
 ### Feature Requests
@@ -218,9 +218,7 @@ New features must meet **all** of these conditions:
 
 - CDN, upload pipelines, build-time optimization, etc.
 
-### 5. Does not push into general image-editing territory
-
-That territory belongs to general-purpose libraries such as sharp and jimp.
+### 5. Does not push into sharp/jimp territory
 
 The following features will **NOT** be accepted:
 
@@ -275,24 +273,24 @@ lazy-image へのコントリビューションに興味を持っていただき
 - **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
 - **Rust**: >= 1.88
 - 開発用のNode.jsの範囲は、`package.json` と、`package-lock.json` に記録された直接のdevDependenciesの `engines.node` の共通範囲。`node scripts/check-dev-instructions.cjs --node-version` で手元のNode.jsをその情報源と照合できる。Rustは最新のstableを推奨。
-- 開発者向け文書でツールの版数を書くときは、上の固定行（または `- **<devDependency>**: <ロックされた版>`）だけを使う。Node.js・Rust・npm・devDependencyを含む行、またはそれと空行を挟まずに続くブロック内の別の行にそれ以外の版数を書くと、CIジョブ `dev-instructions-sync` が期待する行を表示して失敗する。
+- CIジョブ `dev-instructions-sync` は、開発者向け文書で `- **<ツール名>**:`（Node.js・Rust・直接のdevDependency）で始まる行をすべて `package.json`・`package-lock.json`・`Cargo.toml` と照合し、一致しなければ期待する行を表示する。npmとnpxはどの情報源も版を固定していないため、この形の行は書けない。ほかの書き方の版数は検査されないので、できるだけこの形で書く。
 - **Cargo**: Rustに付属
-- **npm**: Node.jsに付属
+- npmはNode.jsに付属
 
 ### セットアップ手順
 
 ```bash
-# リポジトリをクローン
+# 1. リポジトリをクローン
 git clone https://github.com/albert-einshutoin/lazy-image.git
 cd lazy-image
 
-# 依存関係をインストール
+# 2. Node.js依存関係をインストール
 npm install
 
-# ネイティブモジュールをビルド
+# 3. ネイティブモジュールをビルド
 npm run build
 
-# テストを実行して環境を確認
+# 4. テストを実行して環境を確認
 npm test
 ```
 
@@ -329,22 +327,22 @@ npm run test:types
 ### PR作成の流れ
 
 ```bash
-# mainブランチから最新を取得
+# 1. mainブランチから最新を取得
 git checkout main
 git pull --ff-only origin main
 
-# 作業ブランチを作成（Issue番号を含める）
+# 2. 作業ブランチを作成（Issue番号を含める）
 git checkout -b feature/123-add-new-feature
 
-# 変更を実装
+# 3. 変更を実装
 
-# テストを実行
+# 4. テストを実行
 npm test
 
-# コミット（Conventional Commitsを推奨）
+# 5. コミット（Conventional Commitsを推奨）
 git commit -m "feat: add new feature (#123)"
 
-# プッシュしてPRを作成
+# 6. プッシュしてPRを作成
 git push origin feature/123-add-new-feature
 gh pr create --base main --title "feat: add new feature" --body "Closes #123"
 ```
@@ -411,19 +409,19 @@ docs: update README with new API examples
 
 バグを報告する際は、以下の情報を含めてください：
 
-- **環境情報**
+1. **環境情報**
    - OS（macOS, Linux, Windows）とバージョン
    - Node.js バージョン
    - lazy-image バージョン
 
-- **再現手順**
+2. **再現手順**
    - 問題を再現するための最小限のコード
    - 使用した入力画像（可能であれば）
 
-- **期待される動作**
+3. **期待される動作**
    - 何が起こるべきだったか
 
-- **実際の動作**
+4. **実際の動作**
    - 何が起こったか（エラーメッセージを含む）
 
 ### 機能リクエスト
@@ -464,9 +462,7 @@ docs: update README with new API examples
 
 - CDN、アップロードパイプライン、ビルド時最適化など
 
-### 5. 汎用の画像編集領域に踏み込まない
-
-その領域は sharp や jimp のような汎用ライブラリが担う。
+### 5. sharp/jimp領域に踏み込まない
 
 以下は**受け入れない**機能です：
 

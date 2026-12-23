@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
-// Fails when development instructions state a toolchain version in any form
-// other than the one fixed notation for that tool. Free-text version parsing
-// is not attempted: the only accepted way to write a version is a whole line
-// equal to the notation built from the sources below. Node built-ins only; no
-// npm ci and no native build are needed.
+// Fails when a fixed-shape toolchain line in the development instructions does
+// not carry the version its source declares. Node built-ins only; no npm ci and
+// no native build are needed.
 //
 // Sources:
 //   package.json        engines.node (published floor), devDependencies names
@@ -13,36 +11,28 @@
 //                       devDependency
 //   Cargo.toml          [package] rust-version
 //
-// Fixed notation, one per tool. Each is a whole Markdown list line; the
-// values come from the sources, so the expected line is printed on failure:
+// Fixed line, one per tool, built from the sources and printed on failure:
 //   Node.js   - **Node.js**: {engines.node} for the published package (Node.js {floor}+); {development range} for development
 //             The development range is the overlap of package.json engines.node
 //             and each direct devDependency's engines.node in package-lock.json.
 //             It holds both `**Node.js**: >= 22` and `Node.js 22+`, which
 //             test/integration/package-metadata.test.js requires in docs.
-//   Rust      - **Rust**: >= {rust-version}        (also covers rustc, rustup, cargo)
+//   Rust      - **Rust**: >= {rust-version}
 //   devDependency (e.g. @napi-rs/cli, sharp, typescript)
 //             - **{name}**: {version in package-lock.json}
-//   npm, npx  none: no source pins an npm version, so docs state none.
+//   npm, npx  none: no source pins them, so no fixed-shape line is accepted.
 //
 // Rule. In AGENTS.md, CONTRIBUTING.md, docs/TROUBLESHOOTING.md and the
-// verify-lazy-image skill docs, a line that names a covered tool fails unless
-// it equals one fixed notation, when it holds version text itself or when
-// another line of its block holds version text. Version text is any digit
-// (any script) or a standalone wildcard (`*`, `x`, `X`, `＊`), also when it is
-// emphasized (`**x**`); the marks of a `*...*` pair are not wildcards. A block is a run
-// of consecutive non-blank physical lines; Markdown structure (`>`, list
-// markers, HTML, indentation, code fences) is not interpreted, so no marker
-// can split a tool name from a version on the next line. Fixed lines are left
-// out on both sides. An ordered-list marker (`1.`) is version text like any
-// other digit: `22. is the floor` on the line after a tool name reads the
-// same. A tool is named by its words (Node.js also by `node`, `engines.node`,
-// `package.json` and a `v` directly followed by a digit, as in `v22.`), and
-// underscore emphasis (`__Node.js__`) is unwrapped before the words are
-// matched.
+// verify-lazy-image skill docs, a line that begins with `- **{tool}**:` (after
+// optional whitespace, in any letter case) must equal that tool's fixed line.
+// The whole line is compared, so an indented or extended copy fails too.
+//
+// Limits. Every other line is ignored: a stale version in prose, a table row,
+// a command in a code block or any other shape is not detected, and neither is
+// the removal of a fixed line.
 //
 // Exit codes: 0 pass, 1 a doc line breaks the rule (file:line and the expected
-// notation are printed), 2 a source or argument cannot be read.
+// line are printed), 2 a source or argument cannot be read.
 //
 // Usage:
 //   node scripts/check-dev-instructions.cjs [--root <dir>]
@@ -356,7 +346,7 @@ function loadFacts(root = ROOT) {
 }
 
 // ---------------------------------------------------------------------------
-// Fixed notation.
+// Fixed lines.
 
 // `>= 22` -> `22`, `>=22.14.0` -> `22.14`. Only a plain floor has a `+` form.
 function floorText(range, text) {
@@ -369,152 +359,33 @@ function floorText(range, text) {
   return parts.join('.');
 }
 
-function escapeRe(text) {
-  return text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-}
-
-// A tool word must not be part of a longer name: `.node` file names,
-// `node_modules`, `foo-node`, `node-gyp` and `@types/node` (a devDependency of
-// its own) do not name Node.js. Only Latin letters, digits and identifier marks
-// continue a name: Japanese prose touches tool names without a space
-// (`Rustは`, `にはNode.js`), and a version joined on after the name
-// (`Rust1.70`, `Rust-1.70`, `node-v20`) still names the tool. A slash separates
-// names and path parts (`Python/Rust`, `./package.json`); it continues a name
-// only after an npm scope.
-const BEFORE = '(?<![\\p{Script=Latin}\\p{N}_.@-])(?<!@[a-z0-9._~-]+/)';
-const AFTER = '(?!\\p{Script=Latin}|[_-](?!v?\\p{Nd}))';
-
-function wordRe(alternatives) {
-  return new RegExp(`${BEFORE}(?:${alternatives.join('|')})${AFTER}`, 'iu');
-}
-
+// The covered tools and their fixed lines; null when no source pins the tool.
 function notations(facts) {
-  const published = facts.published;
-  const tools = [
+  const { published, dev, rust, packages } = facts;
+  return [
     {
       name: 'Node.js',
-      // `v22.14` is how `node --version` prints a version, so it names Node.js.
-      words: new RegExp(`${wordRe(['node\\.js', 'nodejs', 'node', 'engines\\.node', 'package\\.json']).source}|${BEFORE}v\\p{Nd}`, 'iu'),
-      lines: [`- **Node.js**: ${published.text} for the published package (Node.js ${floorText(published.range, published.text)}+); ${facts.dev.text} for development`],
+      line: `- **Node.js**: ${published.text} for the published package (Node.js ${floorText(published.range, published.text)}+); ${dev.text} for development`,
     },
-    {
-      name: 'Rust',
-      words: wordRe(['rust', 'rustc', 'rustup', 'cargo', 'cargo\\.toml', 'rust-version', 'rust-toolchain']),
-      lines: [`- **Rust**: >= ${facts.rust.version}`],
-    },
-    {
-      name: 'npm',
-      words: wordRe(['npm', 'npx']),
-      lines: [],
-    },
+    { name: 'Rust', line: `- **Rust**: >= ${rust.version}` },
+    { name: 'npm', line: null },
+    { name: 'npx', line: null },
+    ...[...packages]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, { version }]) => ({ name, line: `- **${name}**: ${version}` })),
   ];
-  for (const [name, pkg] of [...facts.packages].sort(([a], [b]) => a.localeCompare(b))) {
-    tools.push({
-      name,
-      words: new RegExp(`${BEFORE}${escapeRe(name)}${AFTER}`, 'iu'),
-      lines: [`- **${name}**: ${pkg.version}`],
-    });
-  }
-  return tools;
 }
 
 // ---------------------------------------------------------------------------
 // Check.
 
-// Version text: a digit, or a wildcard that is not part of a word. `*` is also
-// the emphasis mark, so asterisks around `x` or `＊` do not hide them, while a
-// `*` counts only outside an emphasis pair (see markLiteralAsterisks), alone or
-// as a run that touches no text.
-const VERSION_TEXT_RE = new RegExp([
-  '\\p{Nd}',
-  '(?<![\\p{Script=Latin}\\p{N}_])[xX](?![\\p{Script=Latin}\\p{N}_])',
-  '(?<![\\p{Script=Latin}\\p{N}_＊])＊(?![\\p{Script=Latin}\\p{N}_＊])',
-  '(?<![\\p{Script=Latin}\\p{N}_*＊])\\*(?![\\p{Script=Latin}\\p{N}_*＊])',
-  '(?<!\\S)\\*+(?!\\S)',
-].join('|'), 'u');
-
-// One `*...*` pair on a line, or a code span (matched first, kept as it is).
-// The marks must touch text on the inside: a letter, digit, bracket, quote or
-// code span. Next to punctuation they must also have a space, punctuation or
-// the line edge outside, as in CommonMark. So `*`, (*), "*" and `は*、` stay
-// literal wildcards even when a line has two of them.
-// `は*で、npmは*です` is one emphasis pair to Markdown, which shows no asterisk, so
-// it counts as emphasis here too.
-const CODE_SPAN = '(?<!`)(?<ticks>`+)(?!`).*?(?<!`)\\k<ticks>(?!`)';
-const EMPHASIS_ASTERISK_RE = new RegExp(
-  `${CODE_SPAN}|`
-  + '(?<![*\\\\])\\*(?:(?=[\\p{L}\\p{N}])|(?<=(?:^|[\\s\\p{P}\\p{S}])\\*)(?=[\\p{Ps}\\p{Pi}`])|(?<=(?:^|[\\s\\p{Ps}\\p{Pi}])\\*)(?=["\']))'
-  + '(?<inner>(?:`[^`]*`|[^*`]|(?<!\\*)\\*{2,}(?!\\*))+?)'
-  + '(?:(?<=[\\p{L}\\p{N}])\\*|(?<=[\\p{Pe}\\p{Pf}`.!?。！？])\\*(?=$|[\\s\\p{P}\\p{S}])|(?<=["\'])\\*(?=$|[\\s\\p{Pe}\\p{Pf}.,。、]))(?!\\*)',
-  'gu',
-);
-
-// Drops the marks of emphasis pairs and keeps `\*`, an asterisk by escape, as a
-// wildcard of its own.
-function markLiteralAsterisks(text) {
-  return text
-    .replace(EMPHASIS_ASTERISK_RE, (match, ...rest) => {
-      const { inner } = rest[rest.length - 1];
-      return inner === undefined ? match : ` ${inner} `;
-    })
-    .replace(/\\\*/g, ' ＊');
-}
-
-// `__Node.js__` and `_Rust_` are Markdown emphasis; the delimiters would
-// otherwise read as identifier characters and hide the tool name. Underscores
-// inside a word (`node_modules`) are kept.
-const EMPHASIS_UNDERSCORE_RE = /(?<![\p{Script=Latin}\p{N}])_+|_+(?![\p{Script=Latin}\p{N}])/gu;
-
-function unwrapUnderscores(text) {
-  return text.replace(EMPHASIS_UNDERSCORE_RE, ' ');
-}
-
-// Blocks are runs of consecutive non-blank physical lines. Markdown structure
-// (`>`, list markers, HTML, indentation, fences) is not interpreted, so no
-// marker can split a tool name from a version on the next line.
-function blocks(text) {
-  const result = [];
-  let open = null;
-  text.replace(/\r\n/g, '\n').split('\n').forEach((raw, index) => {
-    if (raw.trim() === '') {
-      open = null;
-      return;
-    }
-    if (!open) {
-      open = [];
-      result.push(open);
-    }
-    open.push({ line: index + 1, text: raw });
-  });
-  return result;
-}
-
 function checkText(text, facts, tools = notations(facts)) {
-  const fixed = new Set(tools.flatMap((tool) => tool.lines));
-  const findings = [];
-  for (const block of blocks(text)) {
-    // A fixed line is the accepted notation; it neither fails nor supplies
-    // version text to the lines around it.
-    const lines = block.filter((entry) => !fixed.has(entry.text)).map((entry) => {
-      const plain = unwrapUnderscores(entry.text);
-      return { ...entry, plain, version: VERSION_TEXT_RE.test(markLiteralAsterisks(plain)) };
-    });
-    for (const entry of lines) {
-      const elsewhere = entry.version ? null : lines.find((other) => other.version);
-      if (!entry.version && !elsewhere) continue;
-      for (const tool of tools) {
-        if (!tool.words.test(entry.plain)) continue;
-        findings.push({
-          line: entry.line,
-          tool: tool.name,
-          found: entry.text.trim(),
-          ...(elsewhere ? { versionLine: elsewhere.line, versionText: elsewhere.text.trim() } : {}),
-          expected: tool.lines.length > 0 ? tool.lines.join(' | ') : null,
-        });
-      }
-    }
-  }
-  return findings;
+  return text.split(/\r?\n/).flatMap((raw, index) => {
+    const start = raw.trimStart().toLowerCase();
+    const tool = tools.find(({ name }) => start.startsWith(`- **${name.toLowerCase()}**:`));
+    if (!tool || raw === tool.line) return [];
+    return [{ line: index + 1, tool: tool.name, found: raw, expected: tool.line }];
+  });
 }
 
 function listDocs(root) {
@@ -548,11 +419,10 @@ function checkRoot(root, facts = loadFacts(root)) {
 
 function formatFinding(f) {
   const want = f.expected === null
-    ? `state no ${f.tool} version (no source pins one)`
-    : `write the version only as the whole line "${f.expected}"`;
-  const clip = (text) => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
-  const split = f.versionLine === undefined ? '' : ` with version text on line ${f.versionLine} of the same block "${clip(f.versionText)}"`;
-  return `${f.file}:${f.line}: [non-fixed-notation] ${f.tool}: ${want}; found "${clip(f.found)}"${split}`;
+    ? `no "- **${f.tool}**:" line is accepted (no source pins ${f.tool})`
+    : `the whole line must be "${f.expected}"`;
+  const found = f.found.length > 160 ? `${f.found.slice(0, 157)}...` : f.found;
+  return `${f.file}:${f.line}: [fixed-line-mismatch] ${f.tool}: ${want}; found "${found}"`;
 }
 
 function parseArgs(argv) {
@@ -579,13 +449,12 @@ function main() {
   for (const f of findings) console.error(formatFinding(f));
   if (findings.length > 0) {
     console.error(`dev-instructions-sync: FAIL, ${findings.length} finding(s) in ${files.length} file(s)`);
-    console.error('State a toolchain version only as its fixed notation line, or point to CONTRIBUTING.md instead.');
     process.exitCode = 1;
     return;
   }
-  console.log(`dev-instructions-sync: PASS, ${files.length} file(s) use only the fixed notation`);
+  console.log(`dev-instructions-sync: PASS, ${files.length} file(s), every fixed-shape line matches its source`);
   for (const tool of notations(facts)) {
-    if (tool.lines.length > 0 && ['Node.js', 'Rust'].includes(tool.name)) console.log(`  ${tool.lines[0]}`);
+    if (['Node.js', 'Rust'].includes(tool.name)) console.log(`  ${tool.line}`);
   }
 }
 
@@ -598,4 +467,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { blocks, buildFacts, checkRoot, checkText, loadFacts, notations, parseRange, parseRustVersion, formatRange, satisfies };
+module.exports = { buildFacts, checkRoot, checkText, loadFacts, notations, parseRange, parseRustVersion, formatRange, satisfies };
