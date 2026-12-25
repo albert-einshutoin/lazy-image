@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { check, expectErrorCode, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 
-const { ImageEngine, inspect, inspectFile } = loadLazyImage();
+const { ImageEngine, inspect, inspectFile, inspectFileAsync } = loadLazyImage();
 const out = outputDir('inspection');
 const jpeg = fixture('test_100KB_1057x1057.jpg');
 const png = fixture('test_100KB_1188x1188.png');
@@ -21,6 +21,23 @@ await check('inspectFile reads JPEG and PNG dimensions and format', async () => 
 
 await check('inspect(buffer) returns the same result as inspectFile(path)', async () => {
   assert.deepEqual(inspect(readFileSync(jpeg)), inspectFile(jpeg));
+});
+
+await check('inspectFileAsync matches inspectFile (even across process.chdir) and rejects bad paths', async () => {
+  assert.deepEqual(await inspectFileAsync(jpeg), inspectFile(jpeg));
+  assert.deepEqual(await inspectFileAsync(fixture('test_with_exif.jpg')), inspectFile(fixture('test_with_exif.jpg')));
+  const origCwd = process.cwd();
+  let pending;
+  try {
+    process.chdir(path.dirname(jpeg));
+    pending = inspectFileAsync(path.basename(jpeg));
+    process.chdir(out);
+  } finally {
+    process.chdir(origCwd);
+  }
+  assert.deepEqual(await pending, inspectFile(jpeg));
+  await expectErrorCode(() => inspectFileAsync(path.join(out, 'does-not-exist.jpg')), 'E101', 'ResourceLimit');
+  await expectErrorCode(() => inspectFileAsync(fixture('test_95KB.avif')), 'E111', 'CodecError');
 });
 
 await check('inspect and inspectFile read size from the header alone (first 4 KiB of a 5000x5000 JPEG)', async () => {

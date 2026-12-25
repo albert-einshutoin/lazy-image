@@ -70,10 +70,10 @@ To keep evidence, tee each run: `node $S/verify-formats.mjs | tee "$VERIFY_DIR/e
 
 **Selectors used**
 
-- API: `ImageEngine.from()`, `ImageEngine.fromPathAsync()`, `compileImage()`, `inspect()`, `inspectFile()`, `supportedInputFormats()`, `supportedOutputFormats()`
+- API: `ImageEngine.from()`, `ImageEngine.fromPathAsync()`, `planImage()`, `compileImage()`, `inspect()`, `inspectFile()`, `inspectFileAsync()`, `supportedInputFormats()`, `supportedOutputFormats()`
 - Pipeline: `.resize()`, `.crop()`, `.rotate()`, `.flipH()`, `.flipV()`, `.grayscale()`, `.keepMetadata()`, `.sanitize()`, `.limits()`
 - Output: `.toBuffer()`, `.toBufferWithMetrics()`, `.toFile()`, `.toFilesResponsive()`, `.toPlaceholder()`, `.encode()`
-- CLI: `compile <input> --out-dir <new-dir> --policy <policy.json>`
+- CLI: `compile <input> --out-dir <new-dir> --policy <policy.json>`, `plan <input> --policy <policy.json>`
 
 **Errors**
 
@@ -81,14 +81,15 @@ Thrown errors carry `err.errorCode` (stable code), `err.code` (e.g. `LAZY_IMAGE_
 
 | Code | Category | Cause |
 |---|---|---|
-| E101 | ResourceLimit | `inspectFile()` of a missing or unreadable file (`ImageEngine.fromPath()` / `fromPathAsync()` of a missing file give E100 UserError instead) |
-| E111 | CodecError | `inspect()` / `inspectFile()` of a recognized but unsupported format (AVIF, GIF) |
+| E101 | ResourceLimit | `inspectFile()` / `inspectFileAsync()` of a missing or unreadable file (`ImageEngine.fromPath()` / `fromPathAsync()` of a missing file give E100 UserError instead) |
+| E111 | CodecError | `inspect()` / `inspectFile()` / `inspectFileAsync()` of a recognized but unsupported format (AVIF, GIF) |
 | E123 | ResourceLimit | firewall rejection (pixel/byte limit, ICC under `strict`) |
 | E131 | CodecError | undecodable bytes (`inspect()` of non-image data; `ImageEngine` decode of truncated data); AVIF input decoded through `ImageEngine` (e.g. `fromPathAsync(avif).toBuffer()`) |
 | E200 | UserError | crop out of bounds |
 | E202 | UserError | rotation angle other than 0, ±90, ±180, ±270 (e.g. 45 or 360) |
+| E300 | CodecError | `compileImage()` strict byte budget not met within `minQuality..maxQuality` |
 | E301 | ResourceLimit | compile commit failed (output directory already exists) |
-| E400 | UserError | invalid argument (quality 0/101, empty widths, loosening public-upload) |
+| E400 | UserError | invalid argument (quality 0/101, empty widths, `outputDir` passed to `planImage()`, loosening public-upload) |
 
 ## Evidence
 

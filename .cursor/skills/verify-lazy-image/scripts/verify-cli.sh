@@ -58,7 +58,19 @@ elif ! cmp -s <(node -e 'process.stdout.write(JSON.stringify(JSON.parse(require(
 fi
 result "compile succeeds: exit 0, empty stderr, stdout manifest == manifest.json, 2 artifacts on disk" "$why"
 
-# 2. Placeholder
+# 2. Plan previews normalized widths, omittedWidths and matching cacheKey without writing an out dir
+echo '{"widths":[320,640,2000],"formats":["webp"]}' >"$WORK/policy-plan.json"
+run_cli plan-ok plan "$INPUT" --policy "$WORK/policy-plan.json"
+why=""
+if [ "$CODE" -ne 0 ]; then why="exit $CODE: $(head -c 300 "$ERR")"
+elif [ -s "$ERR" ]; then why="stderr not empty: $(head -c 300 "$ERR")"
+elif ! json_check "$OUT" 'm.schemaVersion === 1 && m.policy.widths.join() === "320,640" && m.omittedWidths.join() === "2000"'; then why="stdout is not the expected plan"
+elif [ "$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).cacheKey)' "$OUT")" != \
+       "$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).cacheKey)' "$WORK/out/manifest.json")" ]; then why="plan cacheKey differs from compile manifest cacheKey"
+fi
+result "plan succeeds: exit 0, empty stderr, omittedWidths [2000], cacheKey == compile manifest" "$why"
+
+# 3. Placeholder
 echo '{"widths":[320],"placeholder":true}' >"$WORK/policy-ph.json"
 run_cli placeholder compile "$INPUT" --out-dir "$WORK/out-ph" --policy "$WORK/policy-ph.json"
 why=""
@@ -116,6 +128,16 @@ elif ! sed -n 2p "$ERR" | grep -q '^Usage: lazy-image compile'; then why="stderr
 elif [ -e "$WORK/out-bad" ]; then why="out dir was created"
 fi
 result "invalid policy JSON: exit 2, empty stdout, 'Policy JSON is invalid' then Usage on stderr, no out dir" "$why"
+
+run_cli plan-outdir plan "$INPUT" --policy "$WORK/policy.json" --out-dir "$WORK/out-plan"
+why=""
+if [ "$CODE" -ne 2 ]; then why="expected exit 2, got $CODE"
+elif [ -s "$OUT" ]; then why="stdout not empty"
+elif [ "$(sed -n 1p "$ERR")" != "plan does not accept --out-dir." ]; then why="line 1: $(sed -n 1p "$ERR")"
+elif ! sed -n 2p "$ERR" | grep -q '^Usage: lazy-image compile'; then why="line 2 is not the Usage line"
+elif [ -e "$WORK/out-plan" ]; then why="out dir was created"
+fi
+result "plan --out-dir is refused: exit 2, 'plan does not accept --out-dir.' then Usage on stderr, no out dir" "$why"
 
 echo "SUMMARY: $pass pass, $fail fail, $skipped skip"
 [ "$fail" -eq 0 ]
