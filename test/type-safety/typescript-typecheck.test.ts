@@ -15,6 +15,7 @@ import {
     BatchProgressEvent,
     CompileImageOptions,
     compileArtifactPlan,
+    planImage,
     compileImage,
     EncodeOptionsInput,
     EncodeResult,
@@ -54,7 +55,7 @@ async function testTypeSafety() {
         preset: 'publicUpload',
         widths: [320, 640],
         formats: ['webp'],
-        budgets: [{ width: 320, format: 'webp', maxBytes: 50_000, maxQuality: 90 }],
+        budgets: [{ width: 320, format: 'webp', maxBytes: 50_000, minQuality: 50, maxQuality: 90 }],
         placeholder: true,
     };
     const artifactPlan = null as ArtifactPlan | null;
@@ -79,6 +80,8 @@ async function testTypeSafety() {
         policy: publicUploadPolicy,
     };
     const compiledManifest: Promise<ImageArtifactManifest> = compileImage(compileOptions);
+    const preview: ArtifactPlan = await planImage({ inputPath: imagePath, policy: publicUploadPolicy });
+    console.log(preview.omittedWidths);
     const compilationError: ArtifactCompilationError | null = null;
     console.log(`Transactional compiler: ${compiledManifest} ${compilationError}`);
     

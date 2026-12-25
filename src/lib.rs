@@ -107,20 +107,57 @@ pub fn inspect(env: Env, buffer: Buffer) -> Result<ImageMetadata> {
 /// heap and is the recommended server-side preflight API.
 #[napi(js_name = "inspectFile")]
 pub fn inspect_file(env: Env, path: String) -> Result<ImageMetadata> {
+    validate_inspection_path(&env, &path)?;
+    inspection_result(env, inspect_header_from_path(&path))
+}
+
+#[cfg(feature = "napi")]
+fn validate_inspection_path(env: &Env, path: &str) -> Result<()> {
     if path.trim().is_empty() {
         return Err(crate::error::napi_error_with_code(
-            &env,
+            env,
             LazyImageError::invalid_argument("path", "<empty>", "path must not be empty"),
         )?);
     }
+    Ok(())
+}
 
-    let metadata = match inspect_header_from_path(&path) {
-        Ok(metadata) => metadata,
-        Err(err) => {
-            return Err(crate::error::napi_error_with_code(&env, err)?);
-        }
-    };
-    Ok(metadata.into())
+#[cfg(feature = "napi")]
+fn inspection_result(
+    env: Env,
+    result: std::result::Result<InspectMetadata, LazyImageError>,
+) -> Result<ImageMetadata> {
+    match result {
+        Ok(metadata) => Ok(metadata.into()),
+        Err(err) => Err(crate::error::napi_error_with_code(&env, err)?),
+    }
+}
+
+#[cfg(feature = "napi")]
+pub struct InspectFileTask(String);
+
+#[cfg(feature = "napi")]
+#[napi]
+impl Task for InspectFileTask {
+    // Convert errors on the JS thread so the structured error fields survive.
+    type Output = std::result::Result<InspectMetadata, LazyImageError>;
+    type JsValue = ImageMetadata;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(inspect_header_from_path(&self.0))
+    }
+
+    fn resolve(&mut self, env: Env, result: Self::Output) -> Result<Self::JsValue> {
+        inspection_result(env, result)
+    }
+}
+
+#[cfg(feature = "napi")]
+/// Inspect the same image header as inspectFile() on the worker pool.
+#[napi(js_name = "inspectFileAsync")]
+pub fn inspect_file_async(env: Env, path: String) -> Result<AsyncTask<InspectFileTask>> {
+    validate_inspection_path(&env, &path)?;
+    Ok(AsyncTask::new(InspectFileTask(path)))
 }
 
 #[cfg(feature = "napi")]

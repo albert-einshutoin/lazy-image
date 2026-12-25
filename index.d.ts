@@ -400,6 +400,9 @@ export declare function inspect(buffer: Buffer): ImageMetadata
  */
 export declare function inspectFile(path: string): ImageMetadata
 
+/** Inspect the same image header as inspectFile() on the worker pool. */
+export declare function inspectFileAsync(path: string): Promise<ImageMetadata>
+
 export interface KeepMetadataOptions {
   /** Preserve ICC profile (default: true when options are provided) */
   icc?: boolean
@@ -531,7 +534,9 @@ export interface ArtifactByteBudget {
   readonly width: number
   readonly format: ArtifactFormat
   readonly maxBytes: number
-  /** Integer 30-100; defaults to 100. Select the highest byte-feasible quality within 30..maxQuality. */
+  /** Encoder quality floor, 30 through maxQuality. Defaults to 30. */
+  readonly minQuality?: number
+  /** Encoder quality ceiling, minQuality through 100. Defaults to 100. */
   readonly maxQuality?: number
 }
 
@@ -585,6 +590,7 @@ export interface ArtifactPlanItem {
   readonly width: number
   readonly quality: number
   readonly targetBytes?: number
+  readonly minQuality?: number
   /** Non-default byte-budget quality ceiling; absent means 100 for budgeted artifacts. */
   readonly maxQuality?: number
 }
@@ -596,6 +602,7 @@ export interface ArtifactPlan {
   readonly cacheKey: string
   readonly source: ArtifactPlanSource
   readonly policy: ArtifactPlanPolicy
+  readonly omittedWidths: readonly number[]
   readonly artifacts: readonly ArtifactPlanItem[]
   readonly delivery: {
     readonly srcsets: readonly { readonly format: ArtifactFormat; readonly value: string }[]
@@ -622,6 +629,8 @@ export interface CompileImageOptions {
   readonly signal?: AbortSignal
 }
 
+export declare function planImage(options: Omit<CompileImageOptions, 'outputDir'>): Promise<ArtifactPlan>
+
 export interface ImageArtifactManifest {
   readonly schemaVersion: 1
   readonly compiler: {
@@ -635,6 +644,7 @@ export interface ImageArtifactManifest {
     readonly preset: 'publicUpload'
     readonly fingerprint: string
     readonly widths: readonly number[]
+    readonly budgets: readonly ArtifactByteBudget[]
     readonly formats: readonly ArtifactFormat[]
     readonly placeholder: boolean
   }
