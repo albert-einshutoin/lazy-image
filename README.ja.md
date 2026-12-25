@@ -18,10 +18,14 @@ policy から複数サイズの画像、任意の placeholder、manifest を作�
 
 ## インストール
 
+> **インストール前に**　セキュリティ保守対象は2.xです。1.5.0には修正が含まれません。
+> 以下は2.x用です。[npm](https://www.npmjs.com/package/@alberteinshutoin/lazy-image)で2.xが取得できることを確認してください。
+> 未公開の場合は公開アップロードへの導入を待ってください。
+
 Node.js 22+。対応環境では native binary を自動インストールします。
 
 ```bash
-npm install @alberteinshutoin/lazy-image
+npm install @alberteinshutoin/lazy-image@2
 ```
 
 **2.0.0** のセキュリティ修正と破壊的変更について、
@@ -34,7 +38,34 @@ sourceや候補の検証成功だけではnpm公開を確認できません。
 
 ## クイックスタート
 
-`.mjs` ファイルで実行する例です。
+信頼できる作業ディレクトリに `input.jpg` を置き、以下を `build.mjs` に保存して
+`node build.mjs` を実行します。元画像を拡大せず、生成できる幅に合わせて上限を指定します。
+
+```javascript
+import { mkdir } from 'node:fs/promises';
+import { planImage, compileImage } from '@alberteinshutoin/lazy-image';
+
+const inputPath = 'input.jpg';
+const policy = { widths: [320, 640, 1280], formats: ['webp'] };
+const plan = await planImage({ inputPath, policy });
+console.log('Skipped widths', plan.omittedWidths);
+
+const budgets = plan.policy.widths.map(width => ({
+  width, format: 'webp', minQuality: 50, maxQuality: 80,
+  maxBytes: width <= 320 ? 60_000 : width <= 640 ? 150_000 : 400_000,
+}));
+await mkdir('public/images', { recursive: true });
+const manifest = await compileImage({
+  inputPath, outputDir: 'public/images/v1', policy: { ...policy, budgets },
+});
+console.table(manifest.artifacts);
+```
+
+成功すると WebP、placeholder、`manifest.json` がそろいます。再実行は新しい出力先を指定します。
+試しに `maxBytes: 1` で `v2` へ出力すると、容量を満たせず `v2` は確定されません。
+配信には実際の manifest を使います。[静的ページ例](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/ADOPTION_GUIDE.md#build-a-static-page-from-the-manifest)
+
+### 単画像の変換
 
 ```javascript
 import { ImageEngine } from '@alberteinshutoin/lazy-image';
@@ -61,8 +92,7 @@ const manifest = await compileImage({
 
 出力先は未存在のディレクトリです。親ディレクトリは信頼でき、並行して置換されず、
 staging と同じ filesystem 上にある必要があります。失敗した処理の成果物は公開しません。
-APIでは追加のcleanup失敗を `error.cleanupError` で確認できます。CLIはこの付随エラーを表示しないため、
-stderrだけでは未公開 staging の削除完了を確認できません。
+API は追加の削除失敗を `error.cleanupError` に保持し、CLI は stderr に警告を出します。
 
 ### CLI
 
@@ -73,7 +103,9 @@ stderrだけでは未公開 staging の削除完了を確認できません。
 ```
 
 ```bash
-npx @alberteinshutoin/lazy-image compile input.jpg \
+mkdir -p public/images
+npx @alberteinshutoin/lazy-image@2 plan input.jpg --policy policy.json
+npx @alberteinshutoin/lazy-image@2 compile input.jpg \
   --out-dir public/images/v1 --policy policy.json
 ```
 

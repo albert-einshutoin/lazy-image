@@ -70,12 +70,22 @@ test("release tag must match the package version", () => {
   );
 });
 
-test("manual release workflow stages candidates but only tags publish", () => {
+test("manual runs can stage candidates but only tag pushes publish", () => {
   const candidate = workflow.slice(workflow.indexOf("  candidate-pack:"), workflow.indexOf("  publish:"));
   const publish = workflow.slice(workflow.indexOf("  publish:"));
   assert.match(candidate, /inputs\.dry_run/);
   assert.match(publish, /- candidate-smoke/);
-  assert.match(publish, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(publish, /^    if: github\.event_name == 'push' && github\.event\.created && startsWith\(github\.ref, 'refs\/tags\/v'\)$/m);
+});
+
+test("only the tokenless publish job can request GitHub OIDC", () => {
+  const publish = workflow.slice(workflow.indexOf("  publish:"));
+  assert.equal(workflow.match(/id-token: write/g)?.length, 1);
+  assert.match(publish, /id-token: write/);
+  assert.match(publish, /node-version: 24\.22\.1/);
+  assert.match(publish, /NPM_CONFIG_USERCONFIG: \/dev\/null/);
+  assert.doesNotMatch(publish, /registry-url:|secrets\.|npm (ci|install)\b/);
+  assert.doesNotMatch(workflow, /secrets\.NPM_TOKEN/);
 });
 
 test("published tarballs come from the candidate artifact", () => {

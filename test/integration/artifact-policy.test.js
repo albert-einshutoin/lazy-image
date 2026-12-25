@@ -92,7 +92,16 @@ for (const maxQuality of [null, '90', 90.5, 29, 101, NaN, Infinity, true, {}, []
     ...budgetPolicy, budgets: [{ ...budgetPolicy.budgets[0], maxQuality }],
   }, COMPILER_FINGERPRINT), /maxQuality/);
 }
-for (const key of ['minQuality', 'effort', 'maxAttempts', 'timeout', 'maxQualty']) {
+const floorPlan = minQuality => compileArtifactPlan(SOURCE, {
+  ...budgetPolicy, budgets: [{ ...budgetPolicy.budgets[0], minQuality, maxQuality: 60 }],
+}, COMPILER_FINGERPRINT);
+assert.deepEqual(floorPlan(30), cappedPlans[1]);
+assert.equal(floorPlan(60).artifacts[0].minQuality, 60);
+assert.notEqual(floorPlan(60).cacheKey, cappedPlans[1].cacheKey);
+for (const floor of [null, 29, 61, 30.1, '50', Infinity]) {
+  assertPolicyError(() => floorPlan(floor), /minQuality/);
+}
+for (const key of ['effort', 'maxAttempts', 'timeout', 'maxQualty']) {
   assertPolicyError(() => compileArtifactPlan(SOURCE, { ...budgetPolicy,
     budgets: [{ ...budgetPolicy.budgets[0], [key]: 60 }] }, COMPILER_FINGERPRINT), /unknown budget key/);
 }

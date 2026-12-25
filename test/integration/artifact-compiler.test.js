@@ -183,6 +183,58 @@ async function writeIccFixture(outputPath, { shared, split }) {
 async function main() {
   const esm = await import('../../index.mjs');
   assert.equal(typeof esm.compileImage, 'function');
+  assert.deepEqual(await esm.inspectFileAsync(INPUT), inspectFile(INPUT));
+  await assert.rejects(esm.inspectFileAsync(INPUT + '.absent'), { errorCode: 'E101' });
+  await assert.rejects(esm.planImage({ inputPath: INPUT, policy: {}, outputDir: 'forbidden' }), { errorCode: 'E400' });
+  await withTempParent(async parent => {
+    const options = { inputPath: path.join(__dirname, '../benchmarks/corpus/images/hostile-2.png'), policy: {} };
+    const expected = { errorCode: 'E123', phase: 'preflight' };
+    await assert.rejects(esm.planImage(options), expected);
+    await assert.rejects(compileImage({ ...options, outputDir: path.join(parent, 'oversized') }), expected);
+    assert.deepEqual(await fsp.readdir(parent), []);
+  });
+  await withTempParent(async parent => {
+    const options = { inputPath: INPUT, policy: { widths: [64, 1280], formats: ['jpeg'],
+      budgets: [{ width: 64, format: 'jpeg', maxBytes: 100000, minQuality: 70, maxQuality: 90 }] } };
+    const plan = await esm.planImage(options);
+    assert.deepEqual(plan.omittedWidths, [1280]);
+    assert.deepEqual(plan.policy.widths, [64]);
+    assert.deepEqual(await fsp.readdir(parent), []);
+    const manifest = await compileImage({ ...options, outputDir: path.join(parent, 'valid') });
+    assert.equal(manifest.cacheKey, plan.cacheKey);
+    assert.deepEqual(manifest.policy.budgets, options.policy.budgets);
+    const budget = { ...options.policy.budgets[0], minQuality: 90, maxBytes: manifest.artifacts[0].bytes - 1 };
+    await assert.rejects(compileImage({ ...options, outputDir: path.join(parent, 'invalid'),
+      policy: { ...options.policy, budgets: [budget] } }), { errorCode: 'E300' });
+    assert.deepEqual(await fsp.readdir(parent), ['valid']);
+  });
+
+  for (const prefix of ['lazy-image-source-', '.out.lazy-image-staging-']) {
+    await withTempParent(async parent => {
+      const { chmod, rm } = fsp;
+      let failedDir;
+      const cleanupFailure = new Error('cleanup denied');
+      try {
+        fsp.chmod = async (dir, mode) => {
+          if (!path.basename(dir).startsWith(prefix)) return chmod(dir, mode);
+          failedDir = dir;
+          throw new Error('preparation denied');
+        };
+        fsp.rm = async (dir, options) => {
+          if (dir === failedDir) throw cleanupFailure;
+          return rm(dir, options);
+        };
+        await assertRejected(() => compileImage({ inputPath: INPUT, policy: {}, outputDir: path.join(parent, 'out') }), error => {
+          assert.equal(error.cleanupError, cleanupFailure);
+          assert.equal(error.errorCode, prefix.startsWith('.') ? 'E301' : 'E101');
+          assert.match(require('../../bin/lazy-image').formatDiagnostic(error), /Cleanup failed/);
+        });
+      } finally {
+        Object.assign(fsp, { chmod, rm });
+        if (failedDir) await rm(failedDir, { recursive: true, force: true });
+      }
+    });
+  }
   assert.notEqual(
     compilerFingerprint('1.0.1', { build: 'codec-a' }),
     compilerFingerprint('1.0.1', { build: 'codec-b' }),

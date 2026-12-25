@@ -9,6 +9,7 @@ export const {
   ErrorCode,
   inspect,
   inspectFile,
+  inspectFileAsync,
   supportedInputFormats,
   supportedOutputFormats,
   version,
@@ -19,6 +20,7 @@ export const {
   resolveEncodeProfile,
   compileArtifactPlan,
   compileImage,
+  planImage,
 } = mod;
 
 // Default export for convenience

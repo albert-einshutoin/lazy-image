@@ -4,7 +4,8 @@
 const fsp = require('node:fs/promises');
 const { parseArgs } = require('node:util');
 
-const USAGE = 'Usage: lazy-image compile <input> --out-dir <new-directory> --policy <policy.json>';
+const USAGE = 'Usage: lazy-image compile <input> --out-dir <new-directory> --policy <policy.json>\n'
+  + '       lazy-image plan <input> --policy <policy.json>';
 
 class CliUsageError extends Error {
   constructor(message) {
@@ -30,9 +31,11 @@ function parseCliArgs(argv) {
   }
 
   const { positionals, values } = parsed;
-  if (positionals.length !== 2 || positionals[0] !== 'compile' || positionals[1].length === 0) {
+  const planOnly = positionals[0] === 'plan';
+  if (positionals.length !== 2 || (!planOnly && positionals[0] !== 'compile') || positionals[1].length === 0) {
     throw new CliUsageError('Expected the compile command and exactly one input path.');
   }
+  if (planOnly && values['out-dir']) throw new CliUsageError('plan does not accept --out-dir.');
 
   const readSingleOption = (name) => {
     const entries = values[name];
@@ -44,7 +47,7 @@ function parseCliArgs(argv) {
 
   return {
     inputPath: positionals[1],
-    outputDir: readSingleOption('out-dir'),
+    outputDir: planOnly ? undefined : readSingleOption('out-dir'),
     policyPath: readSingleOption('policy'),
   };
 }
@@ -67,15 +70,23 @@ async function readPolicy(policyPath) {
 function formatDiagnostic(error) {
   const errorCode = error && (error.errorCode || error.code);
   const prefix = errorCode ? `[${errorCode}] ` : '';
-  const phase = error && error.phase ? ` (${error.phase})` : '';
   const message = error && error.message ? error.message : String(error);
-  const lines = [`${prefix}${message}${phase}`];
+  const lines = [`${prefix}${message}`];
+  if (error?.phase === 'planning' && error.cause?.errorCode === 'E400') {
+    // Policy keys may contain control characters. Never echo arbitrary filesystem causes.
+    lines.push(`Reason: ${JSON.stringify(error.cause.message.replace(/^\[E400\] /, ''))}`);
+  }
   if (error && error.recoveryHint) lines.push(`Hint: ${error.recoveryHint}`);
+  if (error?.cleanupError) lines.push('Cleanup failed. Check private temporary and staging directories.');
   if (error instanceof CliUsageError) lines.push(USAGE);
   return lines.join('\n');
 }
 
 async function main(argv = process.argv.slice(2)) {
+  if (argv.length === 1 && argv[0] === '--help') {
+    process.stdout.write(`${USAGE}\n`);
+    return 0;
+  }
   let cli;
   let policy;
   try {
@@ -92,14 +103,12 @@ async function main(argv = process.argv.slice(2)) {
   process.on('SIGTERM', abort);
   try {
     // Load the native package only after CLI and policy syntax have passed.
-    const { compileImage } = require('../index');
-    const manifest = await compileImage({
-      inputPath: cli.inputPath,
-      outputDir: cli.outputDir,
-      policy,
-      signal: controller.signal,
-    });
-    process.stdout.write(`${JSON.stringify(manifest)}\n`);
+    const { compileImage, planImage } = require('../index');
+    const options = { inputPath: cli.inputPath, policy, signal: controller.signal };
+    const result = cli.outputDir === undefined
+      ? await planImage(options)
+      : await compileImage({ ...options, outputDir: cli.outputDir });
+    process.stdout.write(`${JSON.stringify(result)}\n`);
     return 0;
   } catch (error) {
     process.stderr.write(`${formatDiagnostic(error)}\n`);

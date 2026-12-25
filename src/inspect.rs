@@ -5,6 +5,7 @@ use crate::error::LazyImageError;
 use image::{ImageDecoder, ImageFormat, ImageReader};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Cursor, Seek, SeekFrom};
+use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InspectMetadata {
@@ -125,11 +126,12 @@ pub fn inspect_header_from_bytes(data: &[u8]) -> Result<InspectMetadata, LazyIma
     inspect_header_from_reader(&mut Cursor::new(data))
 }
 
-pub fn inspect_header_from_path(path: &str) -> Result<InspectMetadata, LazyImageError> {
+pub fn inspect_header_from_path(path: impl AsRef<Path>) -> Result<InspectMetadata, LazyImageError> {
     // Open once so dimensions, traits, and orientation are derived from the
     // same inode even if an attacker replaces the path during inspection.
+    let path = path.as_ref();
     let file = File::open(path)
-        .map_err(|error| LazyImageError::file_read_failed(path.to_string(), error))?;
+        .map_err(|error| LazyImageError::file_read_failed(path.display().to_string(), error))?;
     inspect_header_from_reader(&mut BufReader::new(file))
 }
 
