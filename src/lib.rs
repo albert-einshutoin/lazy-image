@@ -134,7 +134,7 @@ fn inspection_result(
 }
 
 #[cfg(feature = "napi")]
-pub struct InspectFileTask(String);
+pub struct InspectFileTask(std::path::PathBuf);
 
 #[cfg(feature = "napi")]
 #[napi]
@@ -157,6 +157,16 @@ impl Task for InspectFileTask {
 #[napi(js_name = "inspectFileAsync")]
 pub fn inspect_file_async(env: Env, path: String) -> Result<AsyncTask<InspectFileTask>> {
     validate_inspection_path(&env, &path)?;
+    // A later process.chdir() must not change which file the worker inspects.
+    let path = match std::path::absolute(&path) {
+        Ok(absolute) => absolute,
+        Err(error) => {
+            return Err(crate::error::napi_error_with_code(
+                &env,
+                LazyImageError::file_read_failed(path, error),
+            )?);
+        }
+    };
     Ok(AsyncTask::new(InspectFileTask(path)))
 }
 
