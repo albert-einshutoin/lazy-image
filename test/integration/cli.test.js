@@ -202,7 +202,9 @@ async function main() {
     // Exercise the exact first JavaScript example that ships to new users.
     const examples = await Promise.all(['README.md', 'README.ja.md'].map(async name => {
       const readme = await fsp.readFile(path.join(installDir, 'node_modules', '@alberteinshutoin', 'lazy-image', name), 'utf8');
-      return readme.match(/```javascript\n([\s\S]+?)\n```/)[1];
+      const block = readme.replaceAll('\r\n', '\n').match(/```javascript\n([\s\S]+?)\n```/);
+      assert.ok(block, `${name} must include a JavaScript quick start`);
+      return block[1];
     }));
     assert.equal(examples[0], examples[1]);
     await fsp.copyFile(INPUT, path.join(installDir, 'input.jpg'));
