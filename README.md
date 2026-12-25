@@ -21,7 +21,7 @@ and Windows x64 · JPEG/PNG/WebP input · JPEG/PNG/WebP/AVIF output
 | You need | Start with |
 |---|---|
 | A verified public image set from one local upload | [`compileImage()` or CLI](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/ADOPTION_GUIDE.md#start-with-a-public-artifact-set) |
-| One optimized file or Buffer | [Quick start](#quick-start) and [`ImageEngine`](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/API.md) |
+| One optimized file or Buffer | [Single file](#single-file) and [`ImageEngine`](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/API.md) |
 | Browser/Edge upload preflight | [Separate Wasm package](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/WASM_PACKAGE_API.md) |
 | Product fit and alternatives | [Product direction](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/PROJECT_PHILOSOPHY.md) · [Competitor analysis](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/COMPETITIVE_ANALYSIS.md) |
 
@@ -32,8 +32,12 @@ For a runnable build integration, follow the [manifest-driven static page exampl
 
 ## Install
 
+> **Before installing** Only 2.x receives security fixes. Version 1.5.0 lacks these fixes.
+> These examples require 2.x. Check [npm](https://www.npmjs.com/package/@alberteinshutoin/lazy-image)
+> for availability. If 2.x is unavailable, defer deployment for untrusted uploads.
+
 ```bash
-npm install @alberteinshutoin/lazy-image
+npm install @alberteinshutoin/lazy-image@2
 ```
 
 Prebuilt native binaries are installed automatically on supported platforms.
@@ -47,6 +51,36 @@ preset output methods and `EncodeOptionsInput` described in the migration notes.
 for version availability; source or candidate verification alone does not establish publication.
 
 ## Quick Start
+
+In a trusted project directory, put a photo at `input.jpg`, save this as
+`build.mjs` and run `node build.mjs`. Plan first to assign byte caps only
+to actual widths, including small sources that must stay at their original size.
+
+```javascript
+import { mkdir } from 'node:fs/promises';
+import { planImage, compileImage } from '@alberteinshutoin/lazy-image';
+
+const inputPath = 'input.jpg';
+const policy = { widths: [320, 640, 1280], formats: ['webp'] };
+const plan = await planImage({ inputPath, policy });
+console.log('Skipped widths', plan.omittedWidths);
+
+const budgets = plan.policy.widths.map(width => ({
+  width, format: 'webp', minQuality: 50, maxQuality: 80,
+  maxBytes: width <= 320 ? 60_000 : width <= 640 ? 150_000 : 400_000,
+}));
+await mkdir('public/images', { recursive: true });
+const manifest = await compileImage({
+  inputPath, outputDir: 'public/images/v1', policy: { ...policy, budgets },
+});
+console.table(manifest.artifacts);
+```
+
+Success creates the WebP files, a placeholder and `manifest.json`. Use a fresh
+destination on each run. Try `maxBytes: 1` with `public/images/v2` to see a
+refusal leave v1 intact. [Render a page from the manifest](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/ADOPTION_GUIDE.md#build-a-static-page-from-the-manifest).
+
+### Single file
 
 ```javascript
 import { ImageEngine } from '@alberteinshutoin/lazy-image';
@@ -97,7 +131,7 @@ creates library-owned responsive filenames and `manifest.json` in private
 staging, then publishes the directory only after verification:
 
 ```javascript
-const { compileImage } = require('@alberteinshutoin/lazy-image');
+import { compileImage } from '@alberteinshutoin/lazy-image';
 
 const manifest = await compileImage({
   inputPath: '/srv/uploads/image.bin',
@@ -120,7 +154,9 @@ Create a policy JSON file, then compile one input into a new output directory:
 ```
 
 ```bash
-npx @alberteinshutoin/lazy-image compile input.jpg \
+mkdir -p public/images
+npx @alberteinshutoin/lazy-image@2 plan input.jpg --policy policy.json
+npx @alberteinshutoin/lazy-image@2 compile input.jpg \
   --out-dir public/images/v1 \
   --policy policy.json
 ```
@@ -128,7 +164,7 @@ npx @alberteinshutoin/lazy-image compile input.jpg \
 On success, stdout contains only the generated manifest JSON. Diagnostics go to
 stderr; exit 0 means success, exit 2 means invalid CLI arguments or policy JSON,
 and exit 1 means compiler failure. Failed compilations do not publish the set;
-see [failure handling](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/ADOPTION_GUIDE.md#start-with-a-public-artifact-set) for API cleanup diagnostics and CLI limitations.
+see [failure handling](https://github.com/albert-einshutoin/lazy-image/blob/main/docs/ADOPTION_GUIDE.md#start-with-a-public-artifact-set) for cleanup diagnostics. The CLI warns on additional cleanup failures.
 
 ### Inspect without decoding
 

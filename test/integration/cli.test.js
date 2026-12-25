@@ -48,6 +48,19 @@ async function main() {
     });
     assert.deepEqual(cliManifest, apiManifest);
 
+    const preview = runCli(['plan', INPUT, '--policy', policyPath]);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.equal(JSON.parse(preview.stdout).cacheKey, apiManifest.cacheKey);
+    assert.equal(runCli(['plan', INPUT, '--policy', policyPath, '--out-dir', cliOutputDir]).status, 2);
+    assert.match(runCli(['--help']).stdout, /lazy-image plan/);
+    await fsp.writeFile(policyPath, JSON.stringify({ widths: [320, 1280],
+      budgets: [{ width: 1280, format: 'webp', maxBytes: 60000 }] }));
+    const invalidPlan = runCli(['plan', INPUT, '--policy', policyPath]);
+    assert.equal(invalidPlan.status, 1);
+    assert.equal(invalidPlan.stdout, '');
+    assert.match(invalidPlan.stderr, /1280\/webp/);
+    assert.match(invalidPlan.stderr, /1057px.*320\/webp/);
+
     const cappedPolicy = { widths: [64], formats: ['webp'], placeholder: false,
       budgets: [{ width: 64, format: 'webp', maxBytes: 1_000_000, maxQuality: 60 }] };
     await fsp.writeFile(policyPath, JSON.stringify(cappedPolicy));
@@ -102,6 +115,7 @@ async function main() {
     assert.equal(invalidPolicy.status, 1, invalidPolicy.stderr);
     assert.equal(invalidPolicy.stdout, '');
     assert.match(invalidPolicy.stderr, /E400/);
+    assert.match(invalidPolicy.stderr, /widths must be a non-empty array/);
     assert.equal(await fsp.stat(invalidPolicyOutput).catch(() => null), null);
 
     const existingOutput = path.join(parent, 'existing-output');
@@ -184,6 +198,22 @@ async function main() {
     assert.equal(packedResult.status, 0, packedResult.stderr);
     assert.equal(packedResult.stderr, '');
     assert.deepEqual(JSON.parse(packedResult.stdout), JSON.parse(await fsp.readFile(path.join(parent, 'packed-output/manifest.json'), 'utf8')));
+
+    // Exercise the exact first JavaScript example that ships to new users.
+    const examples = await Promise.all(['README.md', 'README.ja.md'].map(async name => {
+      const readme = await fsp.readFile(path.join(installDir, 'node_modules', '@alberteinshutoin', 'lazy-image', name), 'utf8');
+      return readme.match(/```javascript\n([\s\S]+?)\n```/)[1];
+    }));
+    assert.equal(examples[0], examples[1]);
+    await fsp.copyFile(INPUT, path.join(installDir, 'input.jpg'));
+    await fsp.writeFile(path.join(installDir, 'build.mjs'), examples[0]);
+    execFileSync(process.execPath, ['build.mjs'], {
+      cwd: installDir, timeout: 120_000, env: { ...process.env, NAPI_RS_NATIVE_LIBRARY_PATH: binding },
+    });
+    const demo = JSON.parse(await fsp.readFile(path.join(installDir, 'public/images/v1/manifest.json'), 'utf8'));
+    assert.deepEqual(demo.policy.widths, [320, 640]);
+    assert.equal(demo.policy.budgets.length, 2);
+    assert.ok(demo.artifacts.every(item => item.quality >= 50 && item.bytes <= item.targetBytes));
   } finally {
     await fsp.rm(parent, { recursive: true, force: true });
   }
