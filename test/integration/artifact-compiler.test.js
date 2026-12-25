@@ -187,6 +187,13 @@ async function main() {
   await assert.rejects(esm.inspectFileAsync(INPUT + '.absent'), { errorCode: 'E101' });
   await assert.rejects(esm.planImage({ inputPath: INPUT, policy: {}, outputDir: 'forbidden' }), { errorCode: 'E400' });
   await withTempParent(async parent => {
+    const options = { inputPath: path.join(__dirname, '../benchmarks/corpus/images/hostile-2.png'), policy: {} };
+    const expected = { errorCode: 'E123', phase: 'preflight' };
+    await assert.rejects(esm.planImage(options), expected);
+    await assert.rejects(compileImage({ ...options, outputDir: path.join(parent, 'oversized') }), expected);
+    assert.deepEqual(await fsp.readdir(parent), []);
+  });
+  await withTempParent(async parent => {
     const options = { inputPath: INPUT, policy: { widths: [64, 1280], formats: ['jpeg'],
       budgets: [{ width: 64, format: 'jpeg', maxBytes: 100000, minQuality: 70, maxQuality: 90 }] } };
     const plan = await esm.planImage(options);
