@@ -29,7 +29,7 @@ on:
         default: true
         type: boolean
       dry_run:
-        description: 'Skip npm publish and GitHub Release creation/update'
+        description: 'Pack and smoke-test release candidates (manual runs never publish)'
         required: false
         default: false
         type: boolean
@@ -260,36 +260,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify npm token is unset before setup
-        shell: bash
-        run: |
-          if [[ -v NODE_AUTH_TOKEN ]]; then
-            echo 'NODE_AUTH_TOKEN must be unset before setup-node' >&2
-            exit 1
-          fi
-          echo 'NODE_AUTH_TOKEN is unset before setup-node'
-
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 22.23.4
-          registry-url: https://registry.npmjs.org
-          scope: '@alberteinshutoin'
+          node-version: 24.22.1
           cache: npm
 
-      - name: Verify unauthenticated npm registry setup
-        shell: bash
+      - name: Check publishing toolchain without requesting OIDC
         run: |
-          if [[ -v NODE_AUTH_TOKEN ]]; then
-            echo 'NODE_AUTH_TOKEN must remain unset after setup-node' >&2
-            exit 1
-          fi
-          test "${NPM_CONFIG_USERCONFIG:-}" = "$RUNNER_TEMP/.npmrc"
-          grep -Fxq -- '@alberteinshutoin:registry=https://registry.npmjs.org/' "$NPM_CONFIG_USERCONFIG"
-          grep -Fxq -- '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' "$NPM_CONFIG_USERCONFIG"
-          echo 'NODE_AUTH_TOKEN is unset; npm registry and userconfig match the publish preparation settings'
-          node --version
-          npm --version
+          test "$(npm --version)" = 11.19.1
+          test "$(npm config get registry)" = https://registry.npmjs.org/
 
       - name: Install dependencies
         run: npm ci
@@ -794,17 +774,20 @@ jobs:
       - supply-chain
       - coverage
       - leak-detection
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.event.created && startsWith(github.ref, 'refs/tags/v')
+    env:
+      NPM_CONFIG_USERCONFIG: /dev/null
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The publisher uses only Node built-ins and the tested tarballs.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 22.23.4
-          registry-url: https://registry.npmjs.org
-          scope: '@alberteinshutoin'
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: Verify bundled npm for trusted publishing
+        run: test "$(npm --version)" = 11.19.1
       - name: Verify release tag matches package version
         run: node scripts/check-release-policy.js "$(node -p "require('./package.json').version")" "$GITHUB_REF_NAME"
       - name: Download verified release candidate
@@ -814,18 +797,12 @@ jobs:
           path: candidate
       - name: Publish candidate platform tarballs
         run: node scripts/publish-release-candidate.cjs candidate platform
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish verified Wasm tarball
         run: node scripts/publish-release-candidate.cjs candidate wasm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish verified main tarball
         run: node scripts/publish-release-candidate.cjs candidate main
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create or Update GitHub Release
         env:

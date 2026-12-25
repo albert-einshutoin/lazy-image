@@ -13,6 +13,7 @@ Use the existing package scripts and GitHub workflows; do not duplicate their im
 | Complete hosted validation | `.github/workflows/CI.yml`, `full_validation: true` on manual runs |
 | Scheduled benchmark evidence and artifact retention | `.github/workflows/benchmark-regression.yml` |
 | Security | `.github/workflows/security.yml` |
+| npm Trusted Publishing | `npm run test:release-policy`, `npm run test:release-artifacts`; only a matching version tag push can publish through `.github/workflows/CI.yml` with GitHub OIDC. See [npm setup](docs/RELEASE.md#npm-trusted-publishing-github-actions-oidc) before tagging. |
 | Release candidate native smoke | `.github/workflows/CI.yml` (tag or manual dry run): `stage-release-artifacts.cjs` checks six binary artifacts and packs tarballs, then `registry-native-smoke.cjs` verifies all six platforms on Node 22/24 before publish |
 | Published npm native smoke | Manually run `.github/workflows/registry-native-smoke.yml` with the exact published `version`; `node scripts/registry-native-smoke.cjs` requires `SMOKE_VERSION`, `SMOKE_EXPECTED_PLATFORM`, and optional `SMOKE_REPORT_PATH` |
 

@@ -21,7 +21,19 @@ function npm(args) {
   return result;
 }
 
+function requireTrustedPublisher(env) {
+  assert.ok(env.GITHUB_ACTIONS === 'true' && env.GITHUB_EVENT_NAME === 'push' &&
+    env.GITHUB_REF === `refs/tags/v${pkg.version}`, 'expected a release tag push on GitHub Actions');
+  assert.ok(env.ACTIONS_ID_TOKEN_REQUEST_URL && env.ACTIONS_ID_TOKEN_REQUEST_TOKEN,
+    'missing GitHub Actions OIDC permission');
+  // npm can fall back to stored credentials if its OIDC exchange fails.
+  assert.ok(!env.NODE_AUTH_TOKEN && !env.NPM_TOKEN && !env.NPM_ID_TOKEN &&
+    env.NPM_CONFIG_USERCONFIG === '/dev/null' && !fs.existsSync('.npmrc'),
+    'trusted publishing requires an isolated npm configuration without token overrides');
+}
+
 function main() {
+  requireTrustedPublisher(process.env);
   const directory = path.resolve(process.argv[2] || 'candidate');
   const kind = process.argv[3];
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
@@ -51,4 +63,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { selectPackages };
+module.exports = { requireTrustedPublisher, selectPackages };
