@@ -135,7 +135,24 @@ packLegal();
 assert.throws(() => verifyLegalFiles(legalTar));
 console.log('candidate legal content validation rejects altered notices and missing project license');
 
-const { selectPackages } = require('../../scripts/publish-release-candidate.cjs');
+const { requireTrustedPublisher, selectPackages } = require('../../scripts/publish-release-candidate.cjs');
+const oidc = {
+  GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'push',
+  GITHUB_REF: `refs/tags/v${require('../../package.json').version}`,
+  ACTIONS_ID_TOKEN_REQUEST_URL: 'https://example.invalid', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture',
+  NPM_CONFIG_USERCONFIG: '/dev/null',
+};
+requireTrustedPublisher(oidc);
+for (const key of Object.keys(oidc)) {
+  assert.throws(() => requireTrustedPublisher({ ...oidc, [key]: '' }), /expected|missing|isolated/);
+}
+for (const key of ['NODE_AUTH_TOKEN', 'NPM_TOKEN', 'NPM_ID_TOKEN']) {
+  assert.throws(() => requireTrustedPublisher({ ...oidc, [key]: 'fixture' }), /without token overrides/);
+}
+assert.throws(() => requireTrustedPublisher({ ...oidc, GITHUB_EVENT_NAME: 'workflow_dispatch' }), /tag push/);
+assert.throws(() => requireTrustedPublisher({ ...oidc, GITHUB_REF: 'refs/tags/v0.0.0' }), /tag push/);
+console.log('publisher requires GitHub OIDC on the exact tag push and rejects token overrides');
+
 const mainName = require('../../package.json').name;
 const records = [{ name: mainName }, { name: `${mainName}-wasm` },
   ...Object.keys(require('../../package.json').optionalDependencies).map(name => ({ name, platform: 'target' }))];

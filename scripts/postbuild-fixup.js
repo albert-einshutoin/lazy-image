@@ -31,7 +31,9 @@ export interface ArtifactByteBudget {
   readonly width: number
   readonly format: ArtifactFormat
   readonly maxBytes: number
-  /** Integer 30-100; defaults to 100. Select the highest byte-feasible quality within 30..maxQuality. */
+  /** Encoder quality floor, 30 through maxQuality. Defaults to 30. */
+  readonly minQuality?: number
+  /** Encoder quality ceiling, minQuality through 100. Defaults to 100. */
   readonly maxQuality?: number
 }
 
@@ -85,6 +87,7 @@ export interface ArtifactPlanItem {
   readonly width: number
   readonly quality: number
   readonly targetBytes?: number
+  readonly minQuality?: number
   /** Non-default byte-budget quality ceiling; absent means 100 for budgeted artifacts. */
   readonly maxQuality?: number
 }
@@ -96,6 +99,7 @@ export interface ArtifactPlan {
   readonly cacheKey: string
   readonly source: ArtifactPlanSource
   readonly policy: ArtifactPlanPolicy
+  readonly omittedWidths: readonly number[]
   readonly artifacts: readonly ArtifactPlanItem[]
   readonly delivery: {
     readonly srcsets: readonly { readonly format: ArtifactFormat; readonly value: string }[]
@@ -122,6 +126,8 @@ export interface CompileImageOptions {
   readonly signal?: AbortSignal
 }
 
+export declare function planImage(options: Omit<CompileImageOptions, 'outputDir'>): Promise<ArtifactPlan>
+
 export interface ImageArtifactManifest {
   readonly schemaVersion: 1
   readonly compiler: {
@@ -135,6 +141,7 @@ export interface ImageArtifactManifest {
     readonly preset: 'publicUpload'
     readonly fingerprint: string
     readonly widths: readonly number[]
+    readonly budgets: readonly ArtifactByteBudget[]
     readonly formats: readonly ArtifactFormat[]
     readonly placeholder: boolean
   }
@@ -463,7 +470,7 @@ function canonicalizeIndexJs(generated) {
 const { createStreamingPipeline } = require('./streaming/pipeline')
 const helpers = require('./lib/helpers')
 const { compileArtifactPlan } = require('./lib/artifact-policy')
-const { compileImage } = require('./lib/artifact-compiler')
+const { compileImage, planImage } = require('./lib/artifact-compiler')
 const _getErrorCategory = helpers.createGetErrorCategory(nativeBinding.ErrorCategory, nativeBinding.ErrorCode)
 const _processBatchChunked = helpers.createProcessBatchChunked(nativeBinding.ImageEngine)
 module.exports.getErrorCategory = _getErrorCategory
@@ -472,6 +479,7 @@ module.exports.createStreamingPipeline = createStreamingPipeline
 module.exports.resolveEncodeProfile = helpers.resolveEncodeProfile
 module.exports.compileArtifactPlan = compileArtifactPlan
 module.exports.compileImage = compileImage
+module.exports.planImage = planImage
 if (nativeBinding && nativeBinding.ImageEngine) {
   helpers.attachPrototypeMethods(nativeBinding.ImageEngine, { inspect: nativeBinding.inspect })
 }

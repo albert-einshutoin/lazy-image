@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.0.0]
 
+### Added
+- Preview actual output widths, skipped sizes and budget targets with `planImage()` or `lazy-image plan` before encoding.
+- Set an optional per-output `minQuality` (default 30) alongside `maxQuality`. Read the normalized bounds from `manifest.policy.budgets`.
+- Inspect files on the worker pool with `inspectFileAsync()`. Compilation now uses asynchronous file inspection and shares the input with placeholder generation.
+
+### Fixed
+- Explain invalid budget targets and transparency conflicts in CLI diagnostics. Report secondary cleanup failures during preparation and after processing.
+- Use a runnable, tested responsive-image example in both READMEs and explicitly select the maintained npm major.
+
 ### Changed (BREAKING)
 - Move WebP Wasm assets from the removed `@jsquash/webp` dependency into `@alberteinshutoin/lazy-image-wasm/vendor/webp`. Browser/Worker deployments must update their asset-copy source and replace decoder, baseline encoder, and SIMD encoder together. See the [migration and release notes](docs/history/V2.0.0_RELEASE_NOTES.md). Supported Node versions and compiler policy are unchanged.
 
@@ -17,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove the deprecated TypeScript export `EncodeOptions` (#680). Import `EncodeOptionsInput` for the existing `encode()` / `encodeToFile()` input contract. The internal Rust/N-API input converter remains; it is not a public TypeScript type. Metrics schema stays at 1.1.0.
 
 ### Security
+- Publish verified tarballs through GitHub Actions OIDC on new matching release tag pushes. Manual runs never publish.
 - Reject stale or unverifiable native package versions before addon evaluation. Local/override binaries require the version and SHA-256 sidecar produced by the successful native build; native initialization errors never fall through to an older binary.
 - Bound Wasm input admission to 32 MiB / 40 MP by default and inspect JPEG/PNG/static WebP dimensions before decode. Decoded/output dimensions are checked too. The 5-second default timeout is cooperative. The Edge example requires an application authorization decision and reads request streams with a byte cap.
 - Include the project MIT license in all eight distributions and compiled-dependency notices in native packages, with source/license hashes checked during staging.

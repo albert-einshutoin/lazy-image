@@ -1,6 +1,6 @@
 # 競合比較とドキュメント整理の判断
 
-確認日: 2026-09-12。lazy-image は checkout `8d30265` / package.json 1.3.0 を確認。
+初版は2026-09-12、lazy-image 1.3.0。2.0.0候補では画像ごとの計画、容量と品質設定の範囲、失敗時の診断、Eleventy Imageとの比較を更新。
 競合は以下の公式ドキュメントを調査した。実機比較、料金試算、利用者調査、npm 公開確認は行っていない。
 「公式に記載された機能」「ローカル実装」「本資料の判断」を分け、未確認の機能を非対応と断定しない。
 
@@ -16,6 +16,7 @@ lazy-image の差別化は **公開前の画像一式の生成・検証・manife
 | 製品 / 比較対象の形態 | ドキュメントの入口と整理 | 確認できた機能 | lazy-image への示唆 |
 |---|---|---|---|
 | [sharp](https://sharp.pixelplumbing.com/) / 組み込みライブラリ | Installation → Usage → Input/Output/操作別 API | 多形式、合成、Stream/Buffer/file、libvips による領域処理 | 最も直接的な代替。関数一覧より先に、compiler が肩代わりする仕事を示す |
+| [Eleventy Image](https://www.11ty.dev/docs/plugins/image/) / 静的サイト | sharpで複数形式・幅を生成し、拡大を避けて `srcset` を構築 | HTML生成だけで足りる場合の比較対象。容量制約・出力検証・失敗時の処理を追加する工数を測る |
 | [imgproxy](https://docs.imgproxy.net/) / 自前運用 HTTP サーバー | Getting started → Installation/Configuration → Usage、Cache、Monitoring | URL でオンデマンド変換。署名 URL、入力サイズ・画像寸法制限。OSS/Pro 表で機能を区別 | HTTP 変換と運用は競合の主戦場。事前生成したファイルを配信したい利用者に絞る |
 | [Imageflow](https://docs.imageflow.io/) / library・CLI・server | 実行形態を先に選び、querystring / JSON API に進む | [JSON API](https://docs.imageflow.io/json/introduction.html) の steps/graph、複数入出力、security 制限 | CLI、宣言的処理、複数出力自体は差別化にならない。公開セットの検証・確定契約を示す |
 | [Cloudinary](https://cloudinary.com/documentation) / メディアプラットフォーム | 製品別に Get Started / Guides / References / SDKs / Release Notes | [画像最適化](https://cloudinary.com/documentation/image_optimization)の自動 quality / format。アップロード・資産管理も文書化 | 運用を委託したい利用者には強い。lazy-image の組み込み処理とは責任範囲が異なる |
@@ -36,9 +37,10 @@ Cloudinary / Cloudflare の提供価値には配信・運用が含まれるた�
 | Wasm / Edge | 補助経路 | [Wasm API](./WASM_PACKAGE_API.md) は狭い upload preflight 用。Node compiler の互換実装や Edge 配信サービスとは説明しない |
 
 compiler は source snapshot の cleanup を公開前に完了し、その後 manifest と画像一式を確定する。
-失敗した処理は公開しない。APIでは追加の cleanup 失敗を `error.cleanupError` に保持するが、CLIはそれを表示しない。
-CLIのstderrだけでは未公開 staging の削除完了を確認できない。API呼出側は付随エラーも確認し、
-既存出力を消して再実行するような暗黙の上書きを避ける。今回、処理の実装は変更していない。
+失敗時は画像一式を確定しない。APIでは追加の削除失敗を `error.cleanupError` に保持し、CLIでは警告する。
+`planImage()` で実幅を確認し、`minQuality` と `maxQuality` の範囲で容量制約を検証できる。
+既存サイトからの移行では、同じ入力で sharp と自作スクリプトにも同じ検証・失敗条件を課し、
+実装時間、保守する検証コード量、失敗時の旧サイト保護、画質、実行時間とメモリを比較する。
 
 ## 文書構成への示唆
 

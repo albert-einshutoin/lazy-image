@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { resolveFixture, resolveRoot, resolveTemp } = require('../helpers/paths')
-const { ImageEngine, inspect } = require(resolveRoot('index'))
+const { ImageEngine, inspect, inspectFile, inspectFileAsync } = require(resolveRoot('index'))
 
 const INPUT = resolveFixture('test_100KB_1057x1057.jpg')
 
@@ -41,8 +41,10 @@ async function main() {
   try {
     process.chdir(sourceCwd)
     const relativeLoad = ImageEngine.fromPathAsync('input.jpg')
+    const relativeInspection = inspectFileAsync('input.jpg')
     process.chdir(otherCwd)
-    const relativeEngine = await relativeLoad
+    const [relativeEngine, metadata] = await Promise.all([relativeLoad, relativeInspection])
+    assert.deepEqual(metadata, inspectFile(INPUT))
     const relativeOutput = await relativeEngine.resize(64).toBuffer('jpeg', 80)
     assert.equal(inspect(relativeOutput).width, 64)
   } finally {

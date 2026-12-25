@@ -58,7 +58,7 @@ Replace the old `preset()` followed by a separate encode with one of
 `engine.toFileWithPreset(path, name)`. These calls do not queue a resize for
 subsequent outputs. Use an explicit `resize()` if a persistent pipeline change
 is intended. `toBufferWithMetricsPreset()` and the other output helpers remain;
-`compileImage()` and metrics schema 1.1.0 are unchanged.
+`planImage()` previews the normalized plan. Compiler budgets accept `minQuality` and `maxQuality`. The manifest includes `policy.budgets`. Metrics schema 1.1.0 is unchanged.
 
 ## Type-Safe Error Handling
 

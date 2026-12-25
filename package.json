@@ -1,7 +1,7 @@
 {
   "name": "@alberteinshutoin/lazy-image",
   "version": "2.0.0",
-  "description": "Local image compiler for Node.js with Image Firewall upload resource policies, metadata controls and verified file outputs, powered by Rust + mozjpeg",
+  "description": "Node.js image compiler for upload and build pipelines. Verify responsive images, byte budgets and metadata with Image Firewall and a local manifest.",
   "main": "index.js",
   "bin": {
     "lazy-image": "./bin/lazy-image.js"
@@ -30,6 +30,9 @@
     "png",
     "avif",
     "image-optimization",
+    "responsive-images",
+    "image-compiler",
+    "srcset",
     "image-processing",
     "compress",
     "compression",
@@ -54,7 +57,7 @@
     "build:webp-wasm": "bash scripts/build-webp-wasm.sh",
     "test": "npm run test:js && npm run test:ci-planner:rust-targets && npm run test:rust && npm run test:wasm:package",
     "test:js": "npm run test:ci-planner && npm run test:js:specs && npm run test:js:type-safety && npm run test:pack-contract && npm run test:pack-metadata && npm run test:release-policy && npm run test:release-artifacts && npm run test:generated-artifact-policy && npm run test:security-audit-notification && npm run test:cargo-audit-policy && npm run test:npm-audit-policy && npm run test:benchmark-quality-gate && npm run test:types && npm run test:examples && npm run check:skill-contract",
-    "test:release-artifacts": "node test/unit/native-loader.test.cjs && node test/unit/release-artifacts.test.cjs && node test/unit/registry-native-smoke.test.cjs && node test/unit/npm-publication-auth.test.cjs",
+    "test:release-artifacts": "node test/unit/native-loader.test.cjs && node test/unit/release-artifacts.test.cjs && node test/unit/registry-native-smoke.test.cjs",
     "licenses:generate": "node scripts/native-notices.cjs",
     "licenses:check": "node scripts/native-notices.cjs --check",
     "test:ci-planner": "node test/unit/selective-test-planner.test.js",

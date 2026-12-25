@@ -48,15 +48,40 @@ project MIT license; main/native notices and license-manifest contents are
 byte-checked. `npm run licenses:generate` updates the notices after a dependency
 change; `npm run licenses:check` verifies the source/lock/license graph.
 
-Before a publication decision, manually dispatch `publication-auth-check.yml`
-on main. It makes only authenticated GET requests using the existing injected
-secret and retains a credential-free report. Its BLOCKED result deliberately
-preserves unverified direct-publish/stage-only scope and 2FA settings; whoami,
-GitHub secret existence and account/package access are insufficient. The owner
-must inspect the corresponding token's name, expiry, package/scope coverage,
-direct-publish permission and noninteractive 2FA settings without sharing its value.
-The workflow cannot create/update tokens or publish a package. Recheck just before
-publication because credentials and permissions can expire or be revoked.
+### npm Trusted Publishing (GitHub Actions OIDC)
+
+After candidate validation and close to the approved tag push, the npm maintainer
+must check **each** package under **Settings → Trusted publishing**. New connections
+expire if their first successful publish does not occur within two days.
+See [npm's trusted publisher guide](https://docs.npmjs.com/trusted-publishers/).
+
+List all eight names from the release checkout:
+
+```bash
+node -e 'const p = require("./package.json"); console.log([p.name, ...Object.keys(p.optionalDependencies), p.name+"-wasm"].join("\n"))'
+```
+
+Use **Add trusted publisher → GitHub Actions** for each missing connection.
+Verify the saved settings and complete npm's account verification when prompted.
+
+| Field | Value |
+|---|---|
+| Organization or user | `albert-einshutoin` |
+| Repository | `lazy-image` |
+| Workflow filename | `CI.yml` (case-sensitive, filename only) |
+| Environment name | Leave empty |
+| Allowed actions | Enable `npm publish`. Staging alone is insufficient. Leave optional `npm dist-tag` off. |
+
+Only the GitHub-hosted publish job receives `id-token: write`. It uses Node
+24.22.1 with bundled npm 11.19.1 and runs without installing dependencies or
+injecting a registry token. Neither a dry run nor a saved connection proves
+that npm will accept the OIDC exchange. Check all eight before pushing the tag
+to reduce the risk of partial publication.
+
+After verifying the migration, select **Require two-factor authentication and
+disallow tokens** under Publishing access for each package. Retire the old
+GitHub `NPM_TOKEN` secret and revoke its npm token after checking for other
+consumers. Never share its value.
 
 Tag CI rebuilds the tagged revision. A prior non-tag candidate hash does not
 predict that new build's bytes: retain the new manifest and twelve smoke reports,
@@ -75,7 +100,7 @@ Before starting a release:
 2. **`main` is protected**: require a pull request, successful CI/security checks,
    and resolved review conversations before merging.
 3. **No open release PR**: only one release in flight at a time.
-4. **`NPM_TOKEN` secret is valid**: check expiry in GitHub repo settings (Settings -> Secrets and variables -> Actions).
+4. **npm maintainer access**: confirm an owner can configure all eight trusted publishers before tagging.
 5. **Local tooling**: `gh`, `cargo`, `npm`, `git` installed and authenticated.
 6. **Decide the next version**: follow [SEMVER_POLICY.md](SEMVER_POLICY.md).
    - MAJOR (`x.0.0`): breaking changes
@@ -198,19 +223,26 @@ After CI is green and review is approved:
 ```bash
 # Merge through GitHub so branch protection and review history are preserved.
 gh pr merge <PR_NUMBER> --merge --subject "chore(release): X.Y.Z (#<PR_NUMBER>)"
-
-# Tag the merged main commit.
-git checkout main
-git pull --ff-only origin main
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
 ```
 
-Before tagging, run [CI.yml](../.github/workflows/CI.yml) manually on a **non-tag ref pointing to the exact release commit**, with `full_validation=true` and `dry_run=true`, and retain the candidate reports. Match the run's `headSha` to that commit. The publish condition is the tag ref; `dry_run=true` alone is not a publish guard. Tag CI rebuilds the same revision, verifies exactly one correctly named binary per target, inspects its CPU and Linux libc dependencies, and packs the main, six platform, and Wasm tarballs. On each of the six supported native platforms with Node.js 22 and 24, the smoke runner installs the main tarball and that platform's native tarball in an empty directory. These 12 jobs validate native API/CLI behavior and artifacts. Wasm is checked separately: its actual tarball, package/VERSION, and all packed file bytes/hashes are verified against the workspace, and the existing Wasm package tests run at the same revision. The 12 native smoke jobs do not install or test the Wasm candidate. The smoke runner retains the baseline WebP API/CLI checks and also verifies budgeted `maxQuality: 30` through both installed entry points, plus invalid-ceiling rejection without publication. The publish job starts only after **all 12 candidate API/CLI/artifact smoke jobs and full CI pass**. It publishes the exact candidate platform and main tarballs recorded by SHA-256 in `release-candidate/manifest.json`, including the Wasm tarball with its workspace content hashes, then creates the GitHub Release. If a candidate job fails or cannot run, the publish job is skipped; fix the cause and use a new reviewed revision before tagging.
+Before tagging, run [CI.yml](../.github/workflows/CI.yml) manually on a **non-tag ref pointing to the exact release commit**, with `full_validation=true` and `dry_run=true`, and retain the candidate reports. Match the run's `headSha` to that commit. Only a push creating the matching version tag can publish. Manual runs of this workflow revision cannot publish, even from a tag.
+
+Tag CI rebuilds the same revision, verifies exactly one correctly named binary per target, inspects its CPU and Linux libc dependencies, and packs the main, six platform, and Wasm tarballs. On each of the six supported native platforms with Node.js 22 and 24, the smoke runner installs the main tarball and that platform's native tarball in an empty directory. These 12 jobs validate native API/CLI behavior and artifacts. Wasm is checked separately: its actual tarball, package/VERSION, and all packed file bytes/hashes are verified against the workspace, and the existing Wasm package tests run at the same revision. The 12 native smoke jobs do not install or test the Wasm candidate. The smoke runner retains the baseline WebP API/CLI checks and also verifies budgeted `maxQuality: 30` through both installed entry points, plus invalid-ceiling rejection without publication. The publish job starts only after **all 12 candidate API/CLI/artifact smoke jobs and full CI pass**. It publishes the exact candidate platform and main tarballs recorded by SHA-256 in `release-candidate/manifest.json`, including the Wasm tarball with its workspace content hashes, then creates the GitHub Release. If a candidate job fails or cannot run, the publish job is skipped; fix the cause and use a new reviewed revision before tagging.
 
 The `linux-x64-musl` binding is built and loaded inside an Alpine x64 container with a fixed musl Rust toolchain. The Ubuntu x64 host does not cross-link this package: a target-labelled binary built there retained glibc dependencies in the [v1.3.1 dry-run rejection](https://github.com/albert-einshutoin/lazy-image/actions/runs/35891772404). Check the candidate manifest's `inspection.needed` and the Alpine smoke artifact before tagging; the name or ELF CPU alone cannot prove musl compatibility.
 
 ---
+
+After the checks above, confirm the eight npm connections and obtain release approval.
+Use the exact validated main SHA for the annotated tag. Its push starts publication.
+
+```bash
+git checkout main
+git pull --ff-only origin main
+test "$(git rev-parse HEAD)" = "<validated-main-sha>" &&
+  git tag -a vX.Y.Z -m "Release vX.Y.Z" &&
+  git push origin vX.Y.Z
+```
 
 ### Phase 4 — Cleanup
 
@@ -293,22 +325,13 @@ error: the lock file /home/runner/.../Cargo.lock needs to be updated but --locke
 
 **Prevention:** Always stage `Cargo.lock` together with `Cargo.toml` in the release prep commit.
 
-### 2. `NPM_TOKEN` expired -> publish job fails with 404
+### 2. npm rejects the OIDC publish
 
-**Symptom:** `Publish to npm` job fails with:
-
-```text
-npm error 404 Not Found - PUT https://registry.npmjs.org/@alberteinshutoin%2flazy-image-...
-```
-
-The 404 is misleading; it is usually an authentication failure for existing packages.
-
-**Fix:**
-1. Generate a new automation token at [npmjs.com/settings/.../tokens](https://www.npmjs.com/settings/~/tokens).
-2. Update the `NPM_TOKEN` secret in GitHub (Settings -> Secrets and variables -> Actions).
-3. Re-run the failed publish job: `gh run rerun <RUN_ID> --failed`.
-
-**Prevention:** Set a calendar reminder before token expiry.
+Check the failed package's trusted publisher, first-use expiry, direct publish
+permission, exact repository and workflow filename, and the absence of an
+environment requirement. Check the tag run's npm version and OIDC permission.
+Keep the failure and follow the same-artifact recovery procedure above.
+Do not add a token fallback or rebuild a partially published release.
 
 ### 3. `optionalDependencies` versions not bumped -> install fails
 

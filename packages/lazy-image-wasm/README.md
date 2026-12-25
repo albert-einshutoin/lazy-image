@@ -2,6 +2,10 @@
 
 Browser and Edge upload-preflight optimizer for lazy-image policy APIs.
 
+> **Before installing** Only 2.x receives security fixes. Version 1.5.0
+> lacks the WebP fixes. Check [npm](https://www.npmjs.com/package/@alberteinshutoin/lazy-image-wasm)
+> for 2.x availability before deploying on untrusted inputs.
+
 This package is the first Wasm MVP. It uses jSquash Wasm codecs as the low-level
 browser/V8 codec adapter while lazy-image owns the upload policy, target-byte
 search, metrics, and structured errors.
@@ -19,6 +23,10 @@ const result = await optimizeUpload(file, {
   output: 'blob',
 });
 ```
+
+Check `result.budgetMet` before uploading. The default is best effort. Set
+`qualityFloorPolicy: 'strict'` to reject an unmet byte target with `E502`.
+The server must still enforce its own upload limits.
 
 ## Edge
 

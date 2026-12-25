@@ -150,9 +150,21 @@ identity. The output parent must be trusted and on the same filesystem as the
 staging directory; portable Node.js has no cross-platform no-replace directory
 rename primitive, so another process must not replace that parent concurrently.
 Source-snapshot cleanup completes before publication. An additional cleanup
-failure is attached to the API rejection as `error.cleanupError`. The CLI does not
-print this attached error; see
+failure is attached to the API rejection as `error.cleanupError`. The CLI warns
+without disclosing temporary paths. See
 [adoption failure handling](./ADOPTION_GUIDE.md#start-with-a-public-artifact-set).
+
+### Preview the outputs
+
+`await planImage({ inputPath, policy, signal })` uses the compiler's source
+snapshot, container validation, display orientation and policy normalization.
+Omit `outputDir`. The result includes `source.displayWidth`, `policy.widths`,
+`omittedWidths` (requests wider than the display width), `artifacts` and
+`cacheKey`. The CLI equivalent is `lazy-image plan input.jpg --policy policy.json`.
+Both refuse invalid budget targets and JPEG for alpha inputs. Planning cleans up
+its private snapshot without encoding or creating an output directory. It cannot
+predict byte feasibility, image quality or timeouts. Compilation always reads
+and validates the current input again.
 
 ### Compiler policy
 
@@ -166,7 +178,7 @@ not compiler policy fields. Budget entries can set the quality ceiling below.
 | `widths` | `[320, 640, 1280]` | Up to 8 unique widths, integers 16–8192; normalized in ascending order |
 | `formats` | `['webp']` | JPEG, WebP, AVIF; JPEG is rejected for alpha inputs |
 | `placeholder` | `true` | Include a 16px-wide WebP placeholder using strip-all metadata |
-| `budgets` | `[]` | Entries `{ width, format, maxBytes, maxQuality? }`, targeting an artifact in the normalized plan; maxBytes is 1–32 MiB; maxQuality is an integer 30–100, default 100 |
+| `budgets` | `[]` | Entries `{ width, format, maxBytes, minQuality?, maxQuality? }` for actual artifacts. Integer bounds are 1 byte through 32 MiB and `30 ≤ minQuality ≤ maxQuality ≤ 100` (defaults 30 and 100) |
 
 Requested widths above the display width are omitted. If all are above it, the
 source display width is used, provided it is at least 16px. A budget pointing at
@@ -179,14 +191,13 @@ target-byte APIs that return `budgetMet` for the caller to check. Budget complia
 is not a perceptual-quality guarantee. The compiler uses JPEG 85, WebP 80 and AVIF
 60 defaults for artifacts without budgets; see [adoption](./ADOPTION_GUIDE.md) for API/CLI usage.
 
-For each budget, search qualities 30 through `maxQuality` and return the highest
+For each budget, search qualities `minQuality` through `maxQuality` and return the highest
 quality whose encoded bytes fit. Encoded size need not be monotonic. Qualities
 outside that range are not candidates; no fitting candidate is a strict failure.
-The manifest records the selected quality after its integer/range and byte checks.
-Omitted `maxQuality` and explicit `100` normalize identically, preserving the
-existing policy fingerprint/cache key for the same source/compiler fingerprint.
-Other ceilings produce distinct policy fingerprints and cache keys. Plan `quality` is the fixed
-encoding default; a budgeted artifact uses `targetBytes` and `maxQuality` instead.
+The manifest records the selected quality and normalized `policy.budgets`.
+Default bounds are omitted so explicit defaults and omission keep the same
+fingerprint and cache key. Non-default bounds affect both. The plan's `quality`
+applies only to artifacts without a budget.
 
 ```js
 const policy = {
@@ -195,17 +206,18 @@ const policy = {
 };
 ```
 
-This ceiling is opt-in and retains the cumulative `public-upload` resource limit.
-It is neither a latency nor perceptual-quality guarantee; `maxQuality: 60` does
-not mean 60% visual quality or lossless pixels. There is no compiler `minQuality`,
-effort/attempt limit, or timeout override. CLI `--policy` JSON uses the same contract.
+The quality bounds constrain encoder settings. Visual quality requires
+independent evaluation. Each output has a cooperative processing timeout.
+Queueing, file operations, verification and the remaining outputs can extend
+the total job time. CLI `--policy` JSON uses the same contract.
 
 ## Utilities
 
 | Method | Description |
 |--------|-------------|
 | `inspect(buffer)` | Inspect JPEG/PNG/WebP header traits without decoding pixels |
-| `inspectFile(path)` | **Recommended**: Inspect the same traits from a path without copying encoded bytes into the Node.js heap |
+| `inspectFileAsync(path)` | Inspect on the native worker pool without copying encoded bytes into the Node.js heap |
+| `inspectFile(path)` | Synchronous file inspection for scripts |
 | `.dimensions()` | Get `{ width, height }` (requires decode) |
 | `.hasIccProfile()` | Returns ICC profile size in bytes, or null if none |
 | `resolveEncodeProfile(format, profile, quality?)` | Resolve profile into concrete `{ format, quality, fastMode }` options. |
