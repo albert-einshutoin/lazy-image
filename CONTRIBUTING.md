@@ -21,11 +21,12 @@ This document explains how to participate in the project.
 
 ### Required Tools
 
-- **Node.js**: >= 22 for the published package
-- **Development builds and tests**: ^22.14.0 || >=23.5.0 (`@napi-rs/cli` 3.12.0 needs ^22.13.0 || >=23.5.0; `ssim.js` 5 needs >= 22.14)
-- **Rust**: stable (latest recommended)
+- **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
+- **Rust**: >= 1.88
+- The development Node.js range is the overlap of `engines.node` in `package.json` and in each direct devDependency recorded in `package-lock.json`; `node scripts/check-dev-instructions.cjs --node-version` checks your Node.js against those sources. The latest stable Rust is recommended.
+- CI job `dev-instructions-sync` compares every line in the contributor docs that begins with `- **<tool>**:` (Node.js, Rust or a direct devDependency) with `package.json`, `package-lock.json` and `Cargo.toml`, and prints the expected line on a mismatch. No such line is accepted for npm or npx, which no source pins. Versions written in any other form are not checked, so prefer these lines.
 - **Cargo**: included with Rust
-- **npm**: included with Node.js
+- npm is included with Node.js
 
 ### Setup Steps
 
@@ -269,11 +270,12 @@ lazy-image へのコントリビューションに興味を持っていただき
 
 ### 必要なツール
 
-- **Node.js**: >= 22（公開packageの対応下限）
-- **開発用buildとtest**: ^22.14.0 || >=23.5.0 が必要（`@napi-rs/cli` 3.12.0は ^22.13.0 || >=23.5.0、`ssim.js` 5は >= 22.14）
-- **Rust**: stable (最新推奨)
+- **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
+- **Rust**: >= 1.88
+- 開発用のNode.jsの範囲は、`package.json` と、`package-lock.json` に記録された直接のdevDependenciesの `engines.node` の共通範囲。`node scripts/check-dev-instructions.cjs --node-version` で手元のNode.jsをその情報源と照合できる。Rustは最新のstableを推奨。
+- CIジョブ `dev-instructions-sync` は、開発者向け文書で `- **<ツール名>**:`（Node.js・Rust・直接のdevDependency）で始まる行をすべて `package.json`・`package-lock.json`・`Cargo.toml` と照合し、一致しなければ期待する行を表示する。npmとnpxはどの情報源も版を固定していないため、この形の行は書けない。ほかの書き方の版数は検査されないので、できるだけこの形で書く。
 - **Cargo**: Rustに付属
-- **npm**: Node.jsに付属
+- npmはNode.jsに付属
 
 ### セットアップ手順
 

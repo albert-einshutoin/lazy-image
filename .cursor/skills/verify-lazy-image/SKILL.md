@@ -13,8 +13,10 @@ lazy-image is a library; there is no service to keep running.
 
 **Prerequisites**
 
-- Node.js `^22.14.0 || >=23.5.0` on PATH (`package.json` requires `>= 22`, `@napi-rs/cli` 3.12.0 declares `^20.17.0 || ^22.13.0 || >= 23.5.0`, and `ssim.js` 5 declares `>=22.14`)
-- Rust toolchain (`cargo --version`; Cargo.toml declares 1.88+, run `rustup update stable` on edition2024 errors) and a C toolchain (Xcode Command Line Tools on macOS, `build-essential` on Linux, MSVC on Windows)
+- **Node.js**: >= 22 for the published package (Node.js 22+); ^22.14.0 || >=23.5.0 for development
+- **Rust**: >= 1.88
+- Node.js on PATH within the development range above: the overlap of `engines.node` in `package.json` and in each direct devDependency in `package-lock.json` (Doctor checks it against those files)
+- Rust toolchain (`cargo --version`; run `rustup update stable` on edition2024 errors) and a C toolchain (Xcode Command Line Tools on macOS, `build-essential` on Linux, MSVC on Windows)
 - `nasm`: the AVIF encoder (rav1e, `asm` feature) assembles with nasm on x86_64 hosts. On macOS arm64 the build succeeds without it.
 - `exiftool` (optional): only used for one cross-check in `security-defaults`; when missing that check prints SKIP.
 - `timeout` is **not** required. Stock macOS has none; the CLI script falls back to `perl` (always present on macOS).
@@ -35,7 +37,7 @@ mkdir -p "$VERIFY_DIR"
 Read-only checks before a run:
 
 ```bash
-node --version                                                  # ^22.14.0 || >=23.5.0
+node scripts/check-dev-instructions.cjs --node-version
 node -e "const { ImageEngine } = require('./index'); console.log('ImageEngine:', typeof ImageEngine)"
 ls test/fixtures/test_100KB_1057x1057.jpg test/fixtures/test_100KB_1188x1188.png test/fixtures/test_3.2MB_5000x5000.jpg test/fixtures/test_with_exif.jpg
 node bin/lazy-image.js 2>&1 | head -2; node bin/lazy-image.js >/dev/null 2>&1; echo "cli-exit=$?"
@@ -43,7 +45,7 @@ node bin/lazy-image.js 2>&1 | head -2; node bin/lazy-image.js >/dev/null 2>&1; e
 
 Expected:
 
-- `v22.14.0` or higher in `v22.x`, or `v23.5.0` or higher
+- `dev-node: OK <installed version> is in <range> (<sources>)` and a zero exit status
 - `ImageEngine: function` (if this fails, build first)
 - all four fixture paths listed, no `No such file`
 - CLI line 1: `Expected the compile command and exactly one input path.`

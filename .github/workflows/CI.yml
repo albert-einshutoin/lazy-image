@@ -300,6 +300,23 @@ jobs:
       - name: Check skill docs against the API contract in code
         run: npm run check:skill-contract
 
+  dev-instructions-sync:
+    if: github.event.pull_request.draft != true
+    name: Dev Instructions Sync
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.4
+
+      # Node built-ins only: no npm ci and no native build needed.
+      - name: Check dev instructions against package.json, package-lock.json and Cargo.toml
+        run: node scripts/check-dev-instructions.cjs && node test/unit/check-dev-instructions.test.cjs
+
   test:
     name: Test (Node ${{ matrix.node }})
     needs: build
@@ -767,6 +784,7 @@ jobs:
       - rust-quality
       - package-contract
       - verify-skill-contract
+      - dev-instructions-sync
       - test-rust
       - test
       - quality
