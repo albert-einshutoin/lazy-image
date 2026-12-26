@@ -98,6 +98,10 @@ impl QualitySettings {
     }
 }
 
+fn channel_spread(p: &[u8]) -> usize {
+    usize::from(p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]))
+}
+
 /// Sample at most 1024 pixels. Treat a mean channel spread above a third
 /// of the RGB range as high chroma, independent of image size or format.
 fn high_chroma(rgb: &[u8]) -> bool {
@@ -105,10 +109,36 @@ fn high_chroma(rgb: &[u8]) -> bool {
     let stride = pixels.len().div_ceil(1024).max(1);
     let samples = pixels.step_by(stride);
     let count = samples.len();
-    let total: usize = samples
-        .map(|p| usize::from(p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])))
-        .sum();
+    let total: usize = samples.map(channel_spread).sum();
     total > count * (u8::MAX as usize / 3)
+}
+
+/// Score saturated flat fills on at most 1024 complete 2x2 chroma blocks.
+/// Single rows can be constant across a gradient. A uniform canvas has no
+/// edges to protect and would only incur delta-Q signaling overhead.
+#[cfg(feature = "avif")]
+fn has_flat_color(rgba: &image::RgbaImage) -> bool {
+    let width = rgba.width() as usize;
+    let columns = width / 2;
+    let blocks = columns * (rgba.height() as usize / 2);
+    let stride = blocks.div_ceil(1024).max(1);
+    let pixels = rgba.as_raw().as_chunks::<4>().0;
+    let mut total = 0;
+    let mut varied = false;
+    for block in (0..blocks).step_by(stride) {
+        let i = 2 * ((block / columns) * width + block % columns);
+        let color = pixels[i];
+        varied |= color != pixels[0];
+        if color[3] == 255
+            && color == pixels[i + 1]
+            && color == pixels[i + width]
+            && color == pixels[i + width + 1]
+        {
+            total += channel_spread(&color);
+        }
+    }
+    // Equivalent to one sixth of the area filled with fully saturated color.
+    varied && total * 6 > blocks.div_ceil(stride) * usize::from(u8::MAX)
 }
 
 /// Encode to JPEG using mozjpeg.
@@ -443,6 +473,9 @@ pub fn encode_avif(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Encod
         encoder
             .configure(quality, quality, settings.avif_speed(), encoder_threads)
             .map_err(|e| LazyImageError::encode_failed("avif", e.to_string()))?;
+        if sampling == AVIF_PIXEL_FORMAT_YUV420 && has_flat_color(&rgba) {
+            encoder.preserve_flat_color()?;
+        }
 
         let mut output = SafeAvifRwData::new();
 
@@ -506,6 +539,20 @@ mod tests {
             assert!(high_chroma(&[0, 86, 0, 255, 170, 255]));
             assert!(!high_chroma(&[128, 128, 128].repeat(1025)));
             assert!(high_chroma(&[255, 0, 0].repeat(1025)));
+        }
+
+        #[cfg(feature = "avif")]
+        #[test]
+        fn flat_color_requires_distinct_opaque_saturated_regions() {
+            use image::{Rgba, RgbaImage};
+            let bands = |height, alpha| {
+                RgbaImage::from_fn(321, 151, |_, y| Rgba([224, (y / height) as u8, 32, alpha]))
+            };
+            assert!(!has_flat_color(&bands(1, 255))); // vertical gradient
+            assert!(!has_flat_color(&bands(151, 255))); // uniform
+            assert!(!has_flat_color(&bands(50, 128))); // transparent
+            assert!(has_flat_color(&bands(50, 255)));
+            assert!(!has_flat_color(&RgbaImage::new(1, 513)));
         }
 
         #[test]

@@ -149,8 +149,12 @@ on white. It chooses the smallest candidate meeting a common sharp-anchored SSIM
 floor and the highest SSIM within the anchor's strict byte cap. The release check
 also requires a single output to meet both targets for every input and format.
 It verifies the full quality grid and recomputes matches from the sharp anchors
-(q80 for mozjpeg and WebP, q60 for AVIF). Failed joint matches are recorded
-before the release command exits with an error. Every
+(q80 for mozjpeg and WebP, q60 for AVIF). It also requires the output at that
+exact quality to meet both limits. A different quality can satisfy the grid
+search while failing this fixed-quality check. The quality report (schema 4)
+records `fixedQualityMatched` per row and `fixedQualityMet` in each summary.
+The release report (schema 3) records failures before the command exits with
+an error. Every
 candidate in the recorded grid is encoded three times in a process isolated per
 input/format/engine. JSON retains candidate hashes, raw SSIM, PSNR, timing samples,
 nearest-rank p50/p90/worst, RSS, unmet targets, and source/version information.
