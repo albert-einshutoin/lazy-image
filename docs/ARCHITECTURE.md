@@ -2,10 +2,10 @@
 
 ## Why Smaller Files?
 
-1. **mozjpeg** — Progressive mode, optimized Huffman tables, scan optimization, trellis quantization
+1. **mozjpeg** — Normal mode uses optimized Huffman tables. Images up to 32×32 use a single sequential scan to reduce overhead. Larger images use progressive scans.
 2. **libwebp** — Method 4 (balanced), single-pass encoding (v0.8.1+ optimized for speed)
-3. **libavif** — AVIF encoder backend with safe Rust FFI wrappers
-4. **Chroma subsampling** (4:2:0) for web-optimal output
+3. **libavif** — A single color payload of up to 256 bytes can use a compact header when the AV1 stream already signals the color information. Images with ICC profiles or separate alpha retain the full header.
+4. **Chroma subsampling** — JPEG and AVIF use 4:2:0 except at AVIF quality 100, where 4:4:4 preserves color detail and can increase output size. That setting uses rav1e speed 8 to limit the cost of a maximum-quality budget probe. RGB conversion can still introduce rounding.
 5. **Adaptive preprocessing** — JPEG: compression optimization; WebP (v0.8.1+): speed optimization
 
 ## Memory Management (V8-heap bypass + Copy-on-Write)

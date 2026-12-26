@@ -1,5 +1,9 @@
 const assert = require('node:assert/strict');
 const { selectMatches } = require('../benchmarks/quality-matched.bench');
+const { resolveRoot } = require('../helpers/paths');
+const { calculateQualityMetrics } = require('../helpers/quality');
+const { ImageEngine } = require('../../index');
+const sharp = require('sharp');
 
 const candidates = [
   { quality: 20, bytes: 110, ssim: 0.91 },
@@ -26,3 +30,25 @@ assert.throws(()=>distribution([]), /measurement/);
 // ssim.js can overshoot 1 by one ULP for an exact match; keep the raw measurement.
 assert.equal(selectMatches([{bytes:1,ssim:1+Number.EPSILON}],1,1).qualityMatched.ssim,1+Number.EPSILON);
 assert.throws(()=>selectMatches([{bytes:1,ssim:1.001}],1,1),/candidate/);
+
+async function checkEncodeTargets() {
+  const { entries } = require('../benchmarks/corpus/release-manifest.json');
+  for (const id of ['alpha-1', 'alpha-2', 'transparent-avif']) {
+    const input = resolveRoot(entries.find(entry => entry.id === id).path);
+    const reference = await sharp(input).rotate().resize(320, null, { withoutEnlargement: true })
+      .flatten({ background: '#fff' }).png().toBuffer();
+    const output = await ImageEngine.from(reference).toBuffer('avif', 100);
+    const anchor = await sharp(reference).avif({ quality: 60 }).toBuffer();
+    const actual = await calculateQualityMetrics(output, reference);
+    const target = await calculateQualityMetrics(anchor, reference);
+    assert.ok(actual.ssim >= target.ssim, `${id} AVIF SSIM ${actual.ssim} < ${target.ssim}`);
+    if (id === 'transparent-avif') {
+      assert.ok(output.length <= anchor.length, 'tiny AVIF exceeds the anchor');
+      const jpeg = await ImageEngine.from(reference).toBuffer('jpeg', 80);
+      const jpegAnchor = await sharp(reference).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+      assert.ok(jpeg.length <= jpegAnchor.length, 'tiny JPEG exceeds the anchor');
+      assert.equal((await calculateQualityMetrics(jpeg, reference)).ssim, 1);
+    }
+  }
+}
+checkEncodeTargets().catch(error => { console.error(error); process.exitCode = 1; });

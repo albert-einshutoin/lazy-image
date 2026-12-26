@@ -33,6 +33,22 @@ async function main() {
       }
     }
 
+    // Maximum quality changes the color configuration only. Exercise both
+    // the compact opaque item and a regular item with separate alpha and ICC.
+    for (const input of ['input-255-false.png', 'input-128-true.png']) {
+      const outputDir = path.join(parent, `max-${input}`);
+      const manifest = await compileImage({ inputPath: path.join(parent, input), outputDir,
+        policy: { widths: [32], formats: ['avif'], placeholder: false,
+          budgets: [{ width: 32, format: 'avif', minQuality: 100, maxBytes: 4096 }] } });
+      const [artifact] = manifest.artifacts;
+      const bytes = await fs.readFile(path.join(outputDir, artifact.path));
+      const info = await sharp(bytes).metadata();
+      assert.equal(artifact.quality, 100);
+      assert.equal(info.hasAlpha, input === 'input-128-true.png');
+      assert.equal(info.hasProfile, info.hasAlpha);
+      assert.equal(bytes.readUInt32BE(0), info.hasAlpha ? 32 : 24);
+    }
+
     const inputPath = path.join(parent, 'input-128-false.png');
     const mutations = [
       ['alpha-item-id', 'infe', 1, (b, o) => b.writeUInt16BE(3, o + 8)],
@@ -57,6 +73,10 @@ async function main() {
       ['unknown-box', 'auxC', 0, (b, o) => b.write('junk', o)],
       ['truncated-box', 'auxC', 0, (b, o) => b.writeUInt32BE(7, o - 4)],
       ['missing-reference', 'iref', 0, (b, o) => b.write('iprp', o)],
+      ['compact-handler', 'hdlr', 0, (b, o) => { b[o + 28] = 1; }],
+      ['compact-name', 'infe', 0, (b, o) => { b[o + 16] = 1; }],
+      ['compact-profile', 'av1C', 0, (b, o) => b.writeUInt16BE(0x3f00, o + 5)],
+      ['compact-association', 'ipma', 0, (b, o) => { b[o + 17] = 4; }],
     ];
     for (const [name, type, occurrence, mutate] of mutations) {
       const outputDir = path.join(parent, name);
@@ -76,7 +96,8 @@ async function main() {
         return result;
       };
       try {
-        await assert.rejects(() => compileImage({ inputPath, outputDir,
+        const source = name.startsWith('compact-') ? path.join(parent, 'input-255-false.png') : inputPath;
+        await assert.rejects(() => compileImage({ inputPath: source, outputDir,
           policy: { widths: [32], formats: ['webp', 'avif'], placeholder: false } }),
         (error) => error.phase === 'verification' && error.errorCode === 'E900', name);
         assert.ok(injected, name);

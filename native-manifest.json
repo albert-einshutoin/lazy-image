@@ -1034,7 +1034,7 @@
       "crateChecksum": null,
       "sourceTree": {
         "path": "vendor/libavif-sys",
-        "sha256": "4fd29aa738da1fb6c04f743632264398e2d5468882664c428f855e9e9b1d9346"
+        "sha256": "3eb5bf54f289aa2b5853773b716bb600b9d527c789c9c74d99d0c4f7c932119f"
       },
       "procMacroOnly": false,
       "files": [

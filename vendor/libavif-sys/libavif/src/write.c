@@ -1563,6 +1563,8 @@ avifResult avifEncoderFinish(avifEncoder * encoder, avifRWData * output)
     // -----------------------------------------------------------------------
     // Harvest configuration properties from sequence headers
 
+    const avifImage * imageMetadata = encoder->data->imageMetadata;
+    avifBool compactStill = AVIF_FALSE;
     for (uint32_t itemIndex = 0; itemIndex < encoder->data->items.count; ++itemIndex) {
         avifEncoderItem * item = &encoder->data->items.item[itemIndex];
         if (item->encodeOutput->samples.count > 0) {
@@ -1571,13 +1573,24 @@ avifResult avifEncoderFinish(avifEncoder * encoder, avifRWData * output)
             AVIF_CHECKERR(avifSequenceHeaderParse(&sequenceHeader, (const avifROData *)&firstSample->data, codecType),
                           avifGetErrorForItemCategory(item->itemCategory));
             item->av1C = sequenceHeader.av1C;
+            // For a single tiny color payload the normal container costs 282 bytes.
+            // Omit optional labels, profile brands and duplicate nclx only when
+            // the coded sequence itself carries all the same color information.
+            compactStill = encoder->data->items.count == 1 && item->itemCategory == AVIF_ITEM_COLOR &&
+                           item->encodeOutput->samples.count == 1 && firstSample->data.size <= 256 &&
+                           codecType == AVIF_CODEC_TYPE_AV1 && sequenceHeader.reduced_still_picture_header &&
+                           (sequenceHeader.yuvFormat == AVIF_PIXEL_FORMAT_YUV420 || sequenceHeader.yuvFormat == AVIF_PIXEL_FORMAT_YUV444) &&
+                           !imageMetadata->icc.size &&
+                           !imageMetadata->transformFlags && !imageMetadata->clli.maxCLL && !imageMetadata->clli.maxPALL &&
+                           sequenceHeader.colorPrimaries == imageMetadata->colorPrimaries &&
+                           sequenceHeader.transferCharacteristics == imageMetadata->transferCharacteristics &&
+                           sequenceHeader.matrixCoefficients == imageMetadata->matrixCoefficients && sequenceHeader.range == imageMetadata->yuvRange;
         }
     }
 
     // -----------------------------------------------------------------------
     // Begin write stream
 
-    const avifImage * imageMetadata = encoder->data->imageMetadata;
     // The epoch for creation_time and modification_time is midnight, Jan. 1,
     // 1904, in UTC time. Add the number of seconds between that epoch and the
     // Unix epoch.
@@ -1616,8 +1629,10 @@ avifResult avifEncoderFinish(avifEncoder * encoder, avifRWData * output)
         AVIF_CHECKRES(avifRWStreamWriteChars(&s, "iso8", 4));              // ... compatible_brands[]
     }                                                                      //
     AVIF_CHECKRES(avifRWStreamWriteChars(&s, "mif1", 4));                  // ... compatible_brands[]
-    AVIF_CHECKRES(avifRWStreamWriteChars(&s, "miaf", 4));                  // ... compatible_brands[]
-    if ((imageMetadata->depth == 8) || (imageMetadata->depth == 10)) {     //
+    if (!compactStill) {
+        AVIF_CHECKRES(avifRWStreamWriteChars(&s, "miaf", 4));
+    }
+    if (!compactStill && ((imageMetadata->depth == 8) || (imageMetadata->depth == 10))) {
         if (imageMetadata->yuvFormat == AVIF_PIXEL_FORMAT_YUV420) {        //
             AVIF_CHECKRES(avifRWStreamWriteChars(&s, "MA1B", 4));          // ... compatible_brands[]
         } else if (imageMetadata->yuvFormat == AVIF_PIXEL_FORMAT_YUV444) { //
@@ -1640,7 +1655,7 @@ avifResult avifEncoderFinish(avifEncoder * encoder, avifRWData * output)
     AVIF_CHECKRES(avifRWStreamWriteU32(&s, 0));              // unsigned int(32) pre_defined = 0;
     AVIF_CHECKRES(avifRWStreamWriteChars(&s, "pict", 4));    // unsigned int(32) handler_type;
     AVIF_CHECKRES(avifRWStreamWriteZeros(&s, 12));           // const unsigned int(32)[3] reserved = 0;
-    AVIF_CHECKRES(avifRWStreamWriteChars(&s, "libavif", 8)); // string name; (writing null terminator)
+    AVIF_CHECKRES(avifRWStreamWriteChars(&s, compactStill ? "" : "libavif", compactStill ? 1 : 8));
     avifRWStreamFinishBox(&s, hdlr);
 
     // -----------------------------------------------------------------------
@@ -1716,7 +1731,7 @@ avifResult avifEncoderFinish(avifEncoder * encoder, avifRWData * output)
         AVIF_CHECKRES(avifRWStreamWriteU16(&s, item->id));                             // unsigned int(16) item_ID;
         AVIF_CHECKRES(avifRWStreamWriteU16(&s, 0));                                    // unsigned int(16) item_protection_index;
         AVIF_CHECKRES(avifRWStreamWrite(&s, item->type, 4));                           // unsigned int(32) item_type;
-        AVIF_CHECKRES(avifRWStreamWriteChars(&s, item->infeName, item->infeNameSize)); // string item_name; (writing null terminator)
+        AVIF_CHECKRES(avifRWStreamWriteChars(&s, compactStill ? "" : item->infeName, compactStill ? 1 : item->infeNameSize));
         if (item->infeContentType && item->infeContentTypeSize) { // string content_type; (writing null terminator)
             AVIF_CHECKRES(avifRWStreamWriteChars(&s, item->infeContentType, item->infeContentTypeSize));
         }
@@ -1857,7 +1872,7 @@ avifResult avifEncoderFinish(avifEncoder * encoder, avifRWData * output)
             AVIF_CHECKRES(avifRWStreamWriteChars(&dedup->s, alphaURN, alphaURNSize)); //  string aux_type;
             avifRWStreamFinishBox(&dedup->s, auxC);
             AVIF_CHECKRES(avifItemPropertyDedupFinish(dedup, &s, &item->ipma, AVIF_FALSE));
-        } else {
+        } else if (!compactStill) {
             // Color specific properties
 
             AVIF_CHECKRES(avifEncoderWriteColorProperties(&s, imageMetadata, &item->ipma, dedup));
