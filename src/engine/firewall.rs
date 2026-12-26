@@ -200,7 +200,7 @@ impl FirewallConfig {
     /// **Best-effort, inter-stage only.** This function is called *between*
     /// pipeline stages (after decode, after processing ops, after encode) —
     /// never *during* a stage.  A single long-running codec operation (e.g.
-    /// complex progressive JPEG decode, large rav1e AVIF encode) can run
+    /// complex progressive JPEG decode, large AVIF encode) can run
     /// well past the timeout because there is no preemption inside the
     /// underlying C/Rust codec libraries.
     ///

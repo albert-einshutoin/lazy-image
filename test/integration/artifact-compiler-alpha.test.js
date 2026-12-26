@@ -33,8 +33,21 @@ async function main() {
       }
     }
 
-    // Maximum quality changes the color configuration only. Exercise both
-    // the compact opaque item and a regular item with separate alpha and ICC.
+    // Cross the full-chroma cutoff and the first AV1 level boundary with alpha.
+    for (const [width, height, profileLevel] of [[256, 128, 0x20], [257, 128, 0], [512, 289, 1]]) {
+      const inputPath = path.join(parent, `boundary-${width}.png`);
+      const outputDir = path.join(parent, `boundary-${width}`);
+      await fs.writeFile(inputPath, createRgbaPng(width, height, [10, 100, 210, 128]));
+      const { artifacts } = await compileImage({ inputPath, outputDir,
+        policy: { widths: [width], formats: ['avif'], placeholder: false } });
+      const encoded = await fs.readFile(path.join(outputDir, artifacts[0].path));
+      assert.equal(encoded[encoded.indexOf('av1C') + 5], profileLevel);
+      const decoded = await sharp(encoded).raw().toBuffer({ resolveWithObject: true });
+      assert.equal(decoded.info.channels, 4);
+      assert.ok(Math.abs(decoded.data[3] - 128) <= 1);
+    }
+
+    // Exercise both the compact opaque item and a regular item with separate alpha and ICC.
     for (const input of ['input-255-false.png', 'input-128-true.png']) {
       const outputDir = path.join(parent, `max-${input}`);
       const manifest = await compileImage({ inputPath: path.join(parent, input), outputDir,
@@ -76,6 +89,13 @@ async function main() {
       ['compact-handler', 'hdlr', 0, (b, o) => { b[o + 28] = 1; }],
       ['compact-name', 'infe', 0, (b, o) => { b[o + 16] = 1; }],
       ['compact-profile', 'av1C', 0, (b, o) => b.writeUInt16BE(0x3f00, o + 5)],
+      ['compact-sequence-mismatch', 'mdat', 0, (b, o) => { b[o + 9] ^= 0x40; }],
+      ...[1, 28, 29, 30].map(level => [`compact-level-${level}`, 'av1C', 0, (b, o) => {
+        // Matching forged levels must fail even when the field is not reserved.
+        const sequence = b.indexOf('mdat') + 8;
+        b[o + 5] = (b[o + 5] & 0xe0) | level;
+        b.writeUInt16BE((b.readUInt16BE(sequence) & ~(31 << 6)) | (level << 6), sequence);
+      }]),
       ['compact-association', 'ipma', 0, (b, o) => { b[o + 17] = 4; }],
     ];
     for (const [name, type, occurrence, mutate] of mutations) {

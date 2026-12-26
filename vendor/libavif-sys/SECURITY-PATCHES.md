@@ -3,7 +3,9 @@
 Base: crates.io `libavif-sys 0.17.0+libavif.1.0.4`, archive SHA-256
 `490ca74b61e773140bebb086c81facb23273a99364a9ab0c92ab1532b90ade35`.
 The crate is vendored because its current published release still embeds
-libavif 1.0.4. Its ABI and rav1e 0.7.1 encoder are retained.
+libavif 1.0.4. The patches retain the libavif ABI. The lazy-image build now
+uses libaom-sys 0.18.1 with only the AV1 encoder enabled. This does not add
+AVIF decoding to the public input path.
 The root dependency is path-only so Cargo publication cannot silently
 replace these backports with the unpatched registry crate. Publishing a Rust
 crate requires a separately reviewed dependency/publication decision.

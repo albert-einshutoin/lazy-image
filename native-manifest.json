@@ -11,15 +11,15 @@
   "inputs": [
     {
       "path": "Cargo.lock",
-      "sha256": "0daad128de55625ade562549d1a8c24fb29419c3c5fca211076004c1ca4d4eaa"
+      "sha256": "1b6ebafc9d63d005b6605bed3b65d8f631c1f4e100a1d8edabe5d5299f0256ea"
     },
     {
       "path": "Cargo.toml",
-      "sha256": "40d16e04202a1cf2443a3efb5c1d3e28f290ad2d5e4ade4ec00dead5480f9883"
+      "sha256": "5c178b967ec12a93017b9fea310837548db780c58d9e05a6f78bc1c9cdc16a92"
     },
     {
       "path": "vendor/libavif-sys/Cargo.toml",
-      "sha256": "9078076f91f9a3e4cfa84459a98610787846eae58ea6637ef6422126baaa3f84"
+      "sha256": "3102d8d8402962bba7ba13952d52301224689f4b084ba048a0f2497bdfafa351"
     },
     {
       "path": "vendor/libavif-sys/libavif/LICENSE",
@@ -70,7 +70,7 @@
       "sha256": "e870d7fd7819a9f0453c62798cb52ae95d148a8c91dc2de1d983f997143c72de"
     }
   ],
-  "noticeSha256": "1bc47494dcc214d3a718a3479bd2794ae388389d4d80a92136dfb26dd1565f0f",
+  "noticeSha256": "6c294b5a0107a1581398870407ec7c3ecd6a9a493ca5d91cf2b92a4e27628af8",
   "toolchain": {
     "name": "rust-standard-library",
     "version": "1.88.0",
@@ -99,52 +99,6 @@
         {
           "path": "LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
-      "name": "aligned-vec",
-      "version": "0.6.4",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "dc890384c8602f339876ded803c97ad529f3842aba97f6392b3dba0dd171769b",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "bf5a93d1014429b43e01c57d45bea928748fbf37d059306145a1a0a91aec2014"
-        }
-      ]
-    },
-    {
-      "name": "anyhow",
-      "version": "1.0.103",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
-      "name": "arg_enum_proc_macro",
-      "version": "0.3.4",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "0ae92a5119aa49cdbcf6b9f893fe4e1d98b04ccbf82ee0584ad948a44a734dea",
-      "procMacroOnly": true,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "8eb4fb5a6505da473ee195f326007c8c7e28357e3e6a11e293ce2a480384030c"
         }
       ]
     },
@@ -185,20 +139,6 @@
       ]
     },
     {
-      "name": "av1-grain",
-      "version": "0.2.5",
-      "license": "BSD-2-Clause",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "8cfddb07216410377231960af4fcab838eaa12e013417781b78bd95ee22077f8",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "acc9e236b0011c638714a16f5634fa5bcd3be111182e237c3049db700c3521e2"
-        }
-      ]
-    },
-    {
       "name": "bitflags",
       "version": "2.13.0",
       "license": "MIT OR Apache-2.0",
@@ -217,24 +157,6 @@
       ]
     },
     {
-      "name": "bitstream-io",
-      "version": "2.6.0",
-      "license": "MIT/Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "6099cdc01846bc367c4e7dd630dc5966dccf36b652fae7a74e17b640411a91b2",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "7a65c85c057a5538fdd8215b7aa2f3e0353f3b07c3e00bb409070b2b81375895"
-        }
-      ]
-    },
-    {
       "name": "bitvec",
       "version": "1.0.1",
       "license": "MIT",
@@ -245,20 +167,6 @@
         {
           "path": "LICENSE.txt",
           "sha256": "411781fd38700f2357a14126d0ab048164ab881f1dcb335c1bb932e232c9a2f5"
-        }
-      ]
-    },
-    {
-      "name": "built",
-      "version": "0.7.7",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "56ed6191a7e78c36abdb16ab65341eefd73d64d303fffccdbb00d51e4205967b",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "09ae9a35173439c76fdbc953b5988d815715dc9bdc6191b88e9a393190bb62c4"
         }
       ]
     },
@@ -517,34 +425,6 @@
         {
           "path": "LICENSE-MIT",
           "sha256": "7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545"
-        }
-      ]
-    },
-    {
-      "name": "equator",
-      "version": "0.4.2",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "4711b213838dfee0117e3be6ac926007d7f433d7bbe33595975d4190cb07e6fc",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "97d3424e347e8fa236806725ce9837bb453d4dfc9ce1d4733fd6023a8038000a"
-        }
-      ]
-    },
-    {
-      "name": "equator-macro",
-      "version": "0.4.2",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "44f23cf4b44bfce11a86ace86f8a73ffdec849c9fd00a386a53d278bd9e81fb3",
-      "procMacroOnly": true,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "97d3424e347e8fa236806725ce9837bb453d4dfc9ce1d4733fd6023a8038000a"
         }
       ]
     },
@@ -977,24 +857,6 @@
       ]
     },
     {
-      "name": "itertools",
-      "version": "0.12.1",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "ba291022dbbd398a455acf126c1e341954079855bc60dfdda641363bd6922569",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545"
-        }
-      ]
-    },
-    {
       "name": "jobserver",
       "version": "0.1.34",
       "license": "MIT OR Apache-2.0",
@@ -1027,6 +889,52 @@
       ]
     },
     {
+      "name": "libaom-sys",
+      "version": "0.18.1+libaom.3.15.3",
+      "license": "BSD-2-Clause",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "crateChecksum": "4fb571e6ba72de3f95bf11a86724aecb2e21a7aa396a205c84e65fb7ac1c842b",
+      "procMacroOnly": false,
+      "files": [
+        {
+          "path": "vendor/LICENSE",
+          "sha256": "4764a286d8b2faeaf42f4418e7d7a28d58fc8fd4d00a3d0a7f44b0a4099de7f2"
+        },
+        {
+          "path": "vendor/PATENTS",
+          "sha256": "661fb8e504744e95587b556b94a58343448300606a41bea8c7a9b97125696e61"
+        },
+        {
+          "path": "vendor/third_party/fastfeat/LICENSE",
+          "sha256": "499041ddee5227b6f29ca06c17803e5fe24d60f243c69635cd76b7ba08d0ddd5"
+        },
+        {
+          "path": "vendor/third_party/highway/LICENSE-BSD3",
+          "sha256": "d25e82e26acd42ca3ccc9993622631163425b869b9e16284226d534cff6470f2"
+        },
+        {
+          "path": "vendor/third_party/libwebm/LICENSE.TXT",
+          "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf"
+        },
+        {
+          "path": "vendor/third_party/libwebm/PATENTS.TXT",
+          "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+        },
+        {
+          "path": "vendor/third_party/libyuv/LICENSE",
+          "sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f"
+        },
+        {
+          "path": "vendor/third_party/vector/LICENSE",
+          "sha256": "ff6c857ce2708e87701323078aef115c1872a1f80a9649f86dc899b48083bc60"
+        },
+        {
+          "path": "vendor/third_party/x86inc/LICENSE",
+          "sha256": "719d8fa235f2068e0ae6d6a7dceb0a7720d7840f0f0ebed29957989e6ded3cd8"
+        }
+      ]
+    },
+    {
       "name": "libavif-sys",
       "version": "0.17.0+libavif.1.0.4.lazy-image.1",
       "license": "BSD-2-Clause",
@@ -1034,7 +942,7 @@
       "crateChecksum": null,
       "sourceTree": {
         "path": "vendor/libavif-sys",
-        "sha256": "3eb5bf54f289aa2b5853773b716bb600b9d527c789c9c74d99d0c4f7c932119f"
+        "sha256": "d3a8a4bda4a568e63c80195743d847719d385ff4e8531313e7d1f00258e6cb9e"
       },
       "procMacroOnly": false,
       "files": [
@@ -1207,20 +1115,6 @@
         {
           "path": "LICENSE-MIT",
           "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
-        }
-      ]
-    },
-    {
-      "name": "maybe-rayon",
-      "version": "0.1.1",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "8ea1f30cedd69f0a2954655f7188c6a834246d2bcf1e315e2ac40c4b24dc9519",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "3b2dbf86845042813be71eecfea49de557bb4ea908b9b15f5b285259714fa183"
         }
       ]
     },
@@ -1444,24 +1338,6 @@
     },
     {
       "name": "nasm-rs",
-      "version": "0.2.5",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "fe4d98d0065f4b1daf164b3eafb11974c94662e5e2396cf03f32d0bb5c17da51",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
-        }
-      ]
-    },
-    {
-      "name": "nasm-rs",
       "version": "0.3.1",
       "license": "MIT OR Apache-2.0",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
@@ -1475,20 +1351,6 @@
         {
           "path": "LICENSE-MIT",
           "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
-        }
-      ]
-    },
-    {
-      "name": "new_debug_unreachable",
-      "version": "1.0.6",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "f7715d38a3fa1b4ac97c5729740752505a39cb92ee83ab5b102aeb5eaa7cdea4"
         }
       ]
     },
@@ -1507,106 +1369,6 @@
         {
           "path": "LICENSE-MIT",
           "sha256": "ec353d4fecf7963b4c054384557e5dbc3c7a717997eb4a3815b315721a6aa75a"
-        }
-      ]
-    },
-    {
-      "name": "nom",
-      "version": "8.0.0",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0"
-        }
-      ]
-    },
-    {
-      "name": "noop_proc_macro",
-      "version": "0.3.0",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "0676bb32a98c1a483ce53e500a81ad9c3d5b3f7c920c28c24e9cb0980d0b5bc8",
-      "procMacroOnly": true,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "d69f24ad84ec2ade64c0b68bdb31b41170e997b158370342056918329cc9af1e"
-        }
-      ]
-    },
-    {
-      "name": "num-bigint",
-      "version": "0.4.6",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "a5e44f723f1133c9deac646763579fdb3ac745e418f2a7af9cd0c431da1f20b9",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
-        }
-      ]
-    },
-    {
-      "name": "num-derive",
-      "version": "0.4.2",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "ed3955f1a9c7c0c15e092f9c887db08b1fc683305fdf6eb6684f22555355e202",
-      "procMacroOnly": true,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
-        }
-      ]
-    },
-    {
-      "name": "num-integer",
-      "version": "0.1.46",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "7969661fd2958a5cb096e56c8e1ad0444ac2bbcd0061bd28660485a44879858f",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
-        }
-      ]
-    },
-    {
-      "name": "num-rational",
-      "version": "0.4.2",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
         }
       ]
     },
@@ -1697,24 +1459,6 @@
       ]
     },
     {
-      "name": "paste",
-      "version": "1.0.15",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a",
-      "procMacroOnly": true,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
       "name": "pin-project-lite",
       "version": "0.2.16",
       "license": "Apache-2.0 OR MIT",
@@ -1765,34 +1509,6 @@
         {
           "path": "LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
-      "name": "profiling",
-      "version": "1.0.17",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "3eb8486b569e12e2c32ad3e204dbaba5e4b5b216e9367044f25f1dba42341773",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "upstream/profiling-1.0.17.txt",
-          "sha256": "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333"
-        }
-      ]
-    },
-    {
-      "name": "profiling-procmacros",
-      "version": "1.0.17",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "52717f9a02b6965224f95ca2a81e2e0c5c43baacd28ca057577988930b6c3d5b",
-      "procMacroOnly": true,
-      "files": [
-        {
-          "path": "upstream/profiling-procmacros-1.0.17.txt",
-          "sha256": "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333"
         }
       ]
     },
@@ -1861,24 +1577,6 @@
         {
           "path": "LICENSE.txt",
           "sha256": "13f4cc9fbc8d4a447b28aa84019c10ad4abf4b5f6919db061bf6690ccc23bc02"
-        }
-      ]
-    },
-    {
-      "name": "rav1e",
-      "version": "0.7.1",
-      "license": "BSD-2-Clause",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "cd87ce80a7665b1cce111f8a16c1f3929f6547ce91ade6addf4ec86a8dda5ce9",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "2dd0a109751e939dec3f80ddcfbc1ba91553f18c574399e85c159632182a2c0a"
-        },
-        {
-          "path": "PATENTS",
-          "sha256": "7b14a70c194b19dbd0625e7eac839a63200f67484521ce5e8d8244b127e8907a"
         }
       ]
     },
@@ -1977,20 +1675,6 @@
       ]
     },
     {
-      "name": "scan_fmt",
-      "version": "0.2.6",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "0b53b0a5db882a8e2fdaae0a43f7b39e7e9082389e978398bdf223a55b581248",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "4d0814fe61e6458a52ce8c744f23c6e7fbdacd20f4f6452bc5f29b7790a98588"
-        }
-      ]
-    },
-    {
       "name": "scopeguard",
       "version": "1.2.0",
       "license": "MIT OR Apache-2.0",
@@ -2043,15 +1727,6 @@
           "sha256": "4455bf75a91154108304cb283e0fea9948c14f13e20d60887cf2552449dea3b1"
         }
       ]
-    },
-    {
-      "name": "simd_helpers",
-      "version": "0.1.0",
-      "license": "MIT",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "95890f873bec569a0362c235787f3aca6e1e887302ba4840839bcc6459c42da6",
-      "procMacroOnly": true,
-      "files": []
     },
     {
       "name": "simd-adler32",
@@ -2169,47 +1844,11 @@
     },
     {
       "name": "thiserror",
-      "version": "1.0.69",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
-      "name": "thiserror",
       "version": "2.0.20",
       "license": "MIT OR Apache-2.0",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "crateChecksum": "ec86235f5fcc2a73650310756d2ac5b138a5780bbbdfae3eeccec992c435ba4f",
       "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE-APACHE",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
-        },
-        {
-          "path": "LICENSE-MIT",
-          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        }
-      ]
-    },
-    {
-      "name": "thiserror-impl",
-      "version": "1.0.69",
-      "license": "MIT OR Apache-2.0",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1",
-      "procMacroOnly": true,
       "files": [
         {
           "path": "LICENSE-APACHE",
@@ -2334,20 +1973,6 @@
         {
           "path": "LICENSE-MIT",
           "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
-        }
-      ]
-    },
-    {
-      "name": "v_frame",
-      "version": "0.3.9",
-      "license": "BSD-2-Clause",
-      "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "crateChecksum": "666b7727c8875d6ab5db9533418d7c764233ac9c0cff1d469aec8fa127597be2",
-      "procMacroOnly": false,
-      "files": [
-        {
-          "path": "LICENSE",
-          "sha256": "02b80951ce6c1dd25d7278977222a91b2f61a883ca272b0238c52a60a03ae90a"
         }
       ]
     },
