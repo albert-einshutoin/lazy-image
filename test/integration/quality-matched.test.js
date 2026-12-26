@@ -6,6 +6,7 @@ const { calculateQualityMetrics } = require('../helpers/quality');
 const { ImageEngine } = require('../../index');
 const sharp = require('sharp');
 
+const targetFor = (ssim, maxBytes, quality = 80) => ({ ssim, maxBytes, quality });
 const candidates = [
   { quality: 20, bytes: 110, ssim: 0.91 },
   { quality: 40, bytes: 90, ssim: 0.92 },
@@ -13,18 +14,18 @@ const candidates = [
   { quality: 80, bytes: 120, ssim: 0.99 },
 ];
 // Non-monotonic size/quality must not make a binary search skip the best candidate.
-assert.deepEqual(selectMatches(candidates, 0.92, 100), {
-  qualityMatched: candidates[1], byteMatched: candidates[2], jointMatched: candidates[2],
+assert.deepEqual(selectMatches(candidates, targetFor(0.92, 100)), {
+  qualityMatched: candidates[1], byteMatched: candidates[2], jointMatched: candidates[2], fixedQualityMatched: null,
 });
-assert.deepEqual(selectMatches(candidates, 1, 89), {
-  qualityMatched: null, byteMatched: null, jointMatched: null,
+assert.deepEqual(selectMatches(candidates, targetFor(1, 89)), {
+  qualityMatched: null, byteMatched: null, jointMatched: null, fixedQualityMatched: null,
 });
-assert.deepEqual(selectMatches([], 0.9, 100), { qualityMatched: null, byteMatched: null, jointMatched: null });
+assert.deepEqual(selectMatches([], targetFor(0.9, 100)), { qualityMatched: null, byteMatched: null, jointMatched: null, fixedQualityMatched: null });
 // Distinct files can satisfy each constraint separately while the pair is impossible.
-assert.deepEqual(selectMatches(candidates, 0.99, 100), {
-  qualityMatched: candidates[3], byteMatched: candidates[2], jointMatched: null,
+assert.deepEqual(selectMatches(candidates, targetFor(0.99, 100)), {
+  qualityMatched: candidates[3], byteMatched: candidates[2], jointMatched: null, fixedQualityMatched: null,
 });
-assert.equal(selectMatches(candidates, 0.94, 100).jointMatched, candidates[2]);
+assert.equal(selectMatches(candidates, targetFor(0.94, 100)).jointMatched, candidates[2]);
 // Replay a complete grid through the release gate. Passing the two
 // independent checks must not certify an output that misses either limit.
 {
@@ -36,30 +37,39 @@ assert.equal(selectMatches(candidates, 0.94, 100).jointMatched, candidates[2]);
   };
   const target = { ssim: 0.95, maxBytes: 100, source: 'sharp-anchor', quality: 80 };
   const matches = Object.fromEntries(Object.entries(measurements).map(([engine, data]) =>
-    [engine, selectMatches(data.candidates, target.ssim, target.maxBytes)]));
+    [engine, selectMatches(data.candidates, target)]));
   const row = { id: 'split', format: 'jpeg', measurements, target, matches };
   assert.deepEqual(checkJointMatches({ rows: [row] }), ['split/jpeg/lazy']);
   assert.throws(() => checkJointMatches({ rows: [{ ...row, target: { ...target, maxBytes: 110 } }] }), /split\/jpeg/);
   matches.lazy.jointMatched = matches.lazy.qualityMatched;
   assert.throws(() => checkJointMatches({ rows: [row] }), /incorrect matches/);
+  // A higher quality can meet both constraints while the requested one fails.
+  measurements.lazy.candidates.find(c => c.quality === 90).bytes = 95;
+  matches.lazy = selectMatches(measurements.lazy.candidates, target);
+  assert.equal(matches.lazy.jointMatched.quality, 90);
+  assert.deepEqual(checkJointMatches({ rows: [row] }), ['split/jpeg/lazy/q80']);
+  measurements.lazy.candidates.find(c => c.quality === 80).bytes = 100;
+  matches.lazy = selectMatches(measurements.lazy.candidates, target);
+  assert.deepEqual(checkJointMatches({ rows: [row] }), []);
   measurements.lazy.candidates.pop();
   assert.throws(() => checkJointMatches({ rows: [row] }), /quality grid/);
 }
-assert.throws(() => selectMatches([{ bytes: 1, ssim: NaN }], 0.9, 100), /candidate/);
-assert.throws(() => selectMatches(candidates, NaN, 100), /target/);
-assert.throws(() => selectMatches(candidates, 0.9, 0), /target/);
+assert.throws(() => selectMatches([{ bytes: 1, ssim: NaN }], targetFor(0.9, 100)), /candidate/);
+assert.throws(() => selectMatches(candidates, targetFor(NaN, 100)), /target/);
+assert.throws(() => selectMatches(candidates, targetFor(0.9, 0)), /target/);
 console.log('quality-matched selection checks passed');
 const { distribution } = require('../helpers/benchmark-corpus');
 assert.deepEqual(distribution([9,1,3]), {samples:[9,1,3],p50:3,p90:9,worst:9});
 assert.throws(()=>distribution([NaN]), /measurement/);
 assert.throws(()=>distribution([]), /measurement/);
 // ssim.js can overshoot 1 by one ULP for an exact match; keep the raw measurement.
-assert.equal(selectMatches([{bytes:1,ssim:1+Number.EPSILON}],1,1).qualityMatched.ssim,1+Number.EPSILON);
-assert.throws(()=>selectMatches([{bytes:1,ssim:1.001}],1,1),/candidate/);
+assert.equal(selectMatches([{bytes:1,ssim:1+Number.EPSILON}], targetFor(1, 1)).qualityMatched.ssim,1+Number.EPSILON);
+assert.throws(()=>selectMatches([{bytes:1,ssim:1.001}], targetFor(1, 1)),/candidate/);
 
 async function checkEncodeTargets() {
   const { entries } = require('../benchmarks/corpus/release-manifest.json');
-  for (const [id, format, quality] of [['jpeg-verification-io', 'jpeg', 80], ['coffee', 'avif', 60], ['ui-2', 'avif', 60]]) {
+  for (const [id, format, quality] of [['jpeg-verification-io', 'jpeg', 80], ['coffee', 'avif', 60], ['ui-2', 'avif', 60],
+    ['illustration-1', 'avif', 60], ['illustration-2', 'avif', 60]]) {
     const input = resolveRoot(entries.find(entry => entry.id === id).path);
     const reference = await sharp(input).rotate().resize(320, null, { withoutEnlargement: true })
       .flatten({ background: '#fff' }).png().toBuffer();

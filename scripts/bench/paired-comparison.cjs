@@ -66,7 +66,7 @@ async function sample(root, output, { isolated = false } = {}) {
   const report = { startedAt: new Date().toISOString(), samples: [] };
   try {
     // Only the identical measurement overlay may differ from each reviewed revision.
-    const protectedPaths = ['src', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json', 'build.rs', 'scripts/build-native.cjs', 'scripts/postbuild-fixup.js', 'index.js', 'index.d.ts', 'test/helpers/quality.js', 'test/helpers/paths.js'];
+    const protectedPaths = ['src', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json', 'build.rs', 'scripts/build-native.cjs', 'scripts/aom-encoder.cmake', 'scripts/postbuild-fixup.js', 'index.js', 'index.d.ts', 'test/helpers/quality.js', 'test/helpers/paths.js'];
     cp.execFileSync('git', ['diff', '--quiet', 'HEAD', '--', ...protectedPaths], { cwd: root });
     const local = createRequire(path.join(root, 'package.json'));
     const loadStart = performance.now();
@@ -126,7 +126,7 @@ async function sample(root, output, { isolated = false } = {}) {
   }
 }
 
-function compare(base, candidate, output) {
+function compare(base, candidate, output, batchSize) {
   assert.notEqual(fs.realpathSync(base), fs.realpathSync(candidate));
   assert.ok(!fs.existsSync(output), 'Do not overwrite a previous measurement');
   fs.mkdirSync(output, { recursive: true });
@@ -140,7 +140,7 @@ function compare(base, candidate, output) {
   write(path.join(output, 'overlay.json'), overlay);
   const pairs = [];
   let firstContract;
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= batchSize * 2; i++) {
     const pair = { number: i, order: i % 2 ? 'AB' : 'BA' };
     for (const side of pair.order.toLowerCase()) {
       const root = side === 'a' ? base : candidate, dir = path.join(output, `${i}-${side}`);
@@ -160,13 +160,12 @@ function compare(base, candidate, output) {
     assert.equal(pair.a.runnerSha256, pair.b.runnerSha256);
     assert.deepEqual(pair.a.runtime.sharpVersions, pair.b.runtime.sharpVersions);
     pairs.push(pair);
-    if (i < 5) continue;
+    if (i % batchSize !== 0) continue;
     const summary = analyzePairs(pairs);
     write(path.join(output, 'summary.json'), { ...summary, outputContract: 'PASS', pairOrder: pairs.map(p => p.order), overlay,
       processReports: pairs.flatMap(p => ['a', 'b'].map(s => ({ pair: p.number, side: s, path: `${p.number}-${s}/sample.json`, sha256: hash(fs.readFileSync(path.join(output, `${p.number}-${s}/sample.json`))) }))) });
     console.log(JSON.stringify({ pairs: i, verdict: summary.verdict }));
-    if (i === 5 && summary.verdict === 'INCONCLUSIVE') continue;
-    if (i > 5 && i < 10) continue;
+    if (i === batchSize && summary.verdict === 'INCONCLUSIVE') continue;
     if (summary.verdict !== 'PASS') process.exitCode = 1;
     return;
   }
@@ -176,9 +175,10 @@ if (require.main === module) {
   const args = process.argv.slice(2);
   const task = args[0] === '--sample' && args.length === 3
     ? sample(path.resolve(args[1]), path.resolve(args[2]))
-    : args.length === 6 && args[0] === '--base' && args[2] === '--candidate' && args[4] === '--output'
-      ? Promise.resolve().then(() => compare(path.resolve(args[1]), path.resolve(args[3]), path.resolve(args[5])))
-      : Promise.reject(new Error('Usage: paired-comparison.cjs --base <checkout> --candidate <checkout> --output <new directory>'));
+    : (args.length === 6 || (args.length === 7 && args[6] === '--extended')) &&
+        args[0] === '--base' && args[2] === '--candidate' && args[4] === '--output'
+      ? Promise.resolve().then(() => compare(path.resolve(args[1]), path.resolve(args[3]), path.resolve(args[5]), args[6] ? 20 : 5))
+      : Promise.reject(new Error('Usage: paired-comparison.cjs --base <checkout> --candidate <checkout> --output <new directory> [--extended]'));
   task.catch(error => { console.error(error); process.exitCode = 1; });
 }
 

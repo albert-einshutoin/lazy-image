@@ -1,4 +1,6 @@
 const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
@@ -14,6 +16,17 @@ function run(script, scriptArgs) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 
+// libaom-sys exposes no Cargo features for these CMake switches. Limit the
+// preset to native builds and leave explicit toolchains (including cross builds) alone.
+if (!process.env.HOST_CMAKE_TOOLCHAIN_FILE && !process.env.CMAKE_TOOLCHAIN_FILE) {
+  const preset = path.join(__dirname, 'aom-encoder.cmake');
+  process.env.HOST_CMAKE_TOOLCHAIN_FILE = preset;
+  // libaom-sys does not track the toolchain file in Cargo's dependency
+  // fingerprint. Keep cached full builds and older presets out of npm binaries.
+  const key = createHash('sha256').update(readFileSync(preset)).digest('hex').slice(0, 12);
+  // build.rs fingerprints CARGO_TARGET_DIR. Keep the default checkout-independent.
+  process.env.CARGO_TARGET_DIR = path.join(process.env.CARGO_TARGET_DIR || 'target', `native-${key}`);
+}
 run(path.join(root, 'scripts/postbuild-fixup.js'), ['--prepare']);
 run(path.join(root, 'node_modules/@napi-rs/cli/dist/cli.js'), ['build', '--platform', '--release', ...args]);
 run(path.join(root, 'scripts/postbuild-fixup.js'), []);

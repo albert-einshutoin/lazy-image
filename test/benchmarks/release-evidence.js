@@ -18,9 +18,10 @@ function checkJointMatches(quality) {
     for (const engine of ['lazy', 'sharp']) {
       const candidates = row.measurements[engine].candidates;
       assert.deepEqual(candidates.map(c => c.quality), qualities, `quality grid: ${key}`);
-      const matches = selectMatches(candidates, anchor.ssim, anchor.bytes);
+      const matches = selectMatches(candidates, row.target);
       assert.deepEqual(row.matches[engine], matches, `incorrect matches: ${key}/${engine}`);
       if (!matches.jointMatched) unmet.push(`${key}/${engine}`);
+      else if (!matches.fixedQualityMatched) unmet.push(`${key}/${engine}/q${anchorQuality}`);
     }
   }
   return unmet;
@@ -66,21 +67,22 @@ function writeReport(compiler, quality) {
     'Three trials in fresh processes; sampled RSS includes process overhead. Timing is local evidence, not a universal speed ranking.',
     'Quality uses common source pixels composited on white and a finite grid. Unmet is retained; SSIM does not establish human perceptual equivalence.', '',
     `Same-output SSIM and byte targets met by lazy-image: ${quality.rows.filter(r=>r.matches.lazy.jointMatched).length}/${quality.rows.length}.`, '',
-    '| Case | Format | SSIM-floor bytes lazy / sharp | Byte-cap SSIM lazy / sharp | Joint lazy q / bytes / SSIM |',
-    '|---|---|---:|---:|---:|'];
+    `At the same quality setting as sharp: ${quality.rows.filter(r=>r.matches.lazy.fixedQualityMatched).length}/${quality.rows.length}.`, '',
+    '| Case | Format | SSIM-floor bytes lazy / sharp | Byte-cap SSIM lazy / sharp | Joint lazy q / bytes / SSIM | Fixed lazy q / bytes / SSIM |',
+    '|---|---|---:|---:|---:|---:|'];
+  const describe = c => c ? [c.quality, c.bytes, c.ssim].join(' / ') : 'unmet';
   for (const row of quality.rows) {
     const values = ['lazy','sharp'].map(e=>row.matches[e]);
-    const joint = row.matches.lazy.jointMatched;
-    lines.push(`| ${row.id} | ${row.format} | ${values.map(v=>v.qualityMatched?.bytes ?? 'unmet').join(' / ')} | ${values.map(v=>v.byteMatched?.ssim.toFixed(5) ?? 'unmet').join(' / ')} | ${joint ? [joint.quality, joint.bytes, joint.ssim].join(' / ') : 'unmet'} |`);
+    lines.push(`| ${row.id} | ${row.format} | ${values.map(v=>v.qualityMatched?.bytes ?? 'unmet').join(' / ')} | ${values.map(v=>v.byteMatched?.ssim.toFixed(5) ?? 'unmet').join(' / ')} | ${describe(values[0].jointMatched)} | ${describe(values[0].fixedQualityMatched)} |`);
   }
   const dir = resolveRoot('artifacts/benchmark');
   fs.mkdirSync(dir,{recursive:true});
   fs.writeFileSync(`${dir}/release-evidence.md`,lines.join('\n')+'\n');
-  fs.writeFileSync(`${dir}/release-evidence.json`,JSON.stringify({schemaVersion:2,passed:unmet.length===0,unmet,
+  fs.writeFileSync(`${dir}/release-evidence.json`,JSON.stringify({schemaVersion:3,passed:unmet.length===0,unmet,
     compiler:compiler.summary,quality:quality.summary,
     evidenceHashes:Object.fromEntries(['compile-image-corpus.json','quality-matched.json'].map(name=>[name,sha256(fs.readFileSync(`${dir}/${name}`))])),
   },null,2)+'\n');
-  assert.equal(unmet.length, 0, `joint SSIM/byte targets unmet: ${unmet.join(', ')}`);
+  assert.equal(unmet.length, 0, `joint or fixed-quality SSIM/byte targets unmet: ${unmet.join(', ')}`);
 }
 if (require.main === module) {
   writeReport(JSON.parse(fs.readFileSync(resolveRoot('artifacts/benchmark/compile-image-corpus.json'))),
