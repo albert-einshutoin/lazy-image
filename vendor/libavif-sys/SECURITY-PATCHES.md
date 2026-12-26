@@ -17,6 +17,12 @@ Local changes:
   row indexes in `avifImageRGBToYUV`. Backport of
   [64d956ed5a602f78cebf29da023280944ee92efd](https://github.com/AOMediaCodec/libavif/commit/64d956ed5a602f78cebf29da023280944ee92efd).
 
+The local encoder also uses compact headers for a single still color payload
+of at most 256 bytes without ICC, transforms or light-level metadata. It omits
+optional names and profile brands, and omits duplicate nclx only after the
+AV1 sequence header confirms identical color parameters. When updating the
+vendor, keep the writer and the artifact compiler's exact box checks in sync.
+
 The upstream BSD license is retained in `libavif/LICENSE`.
 Replace this vendor with a reviewed upstream release containing both fixes
 when one is available. Recheck `paste` separately; these C backports do not

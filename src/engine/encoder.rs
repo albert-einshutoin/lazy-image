@@ -50,7 +50,7 @@ fn validate_lossy_quality(quality: u8) -> EncoderResult<u8> {
 
 /// Single source of truth for mapping quality (1-100) to per-format encoder knobs.
 /// Bands are fixed (WebP filter_strength keeps sharp-compatible 80/60 thresholds):
-/// - High (>=85): Quality first, AVIF speed 6
+/// - High (>=85): AVIF speed 6, or 8 with full chroma at quality 100
 /// - Balanced (70-84): Balanced, AVIF speed 7
 /// - Fast (50-69): Speed leaning, AVIF speed 8
 /// - Fastest (<50): Lowest quality / fastest, AVIF speed 9
@@ -131,12 +131,11 @@ impl QualitySettings {
         }
     }
 
-    // AVIF settings for libavif encoder
-    // libavif speed: 0 (slowest/best) to 10 (fastest/worst)
-    // Updated to match Sharp's speed settings for better performance
-    // Aggressive speed lift to match Sharp defaults
+    // At q100, 4:4:4 increases the work of the first budget probe. Speed 8
+    // retains rav1e's 8x8 partitions for fine edges, unlike speed 9.
     pub fn avif_speed(&self) -> i32 {
         match self.band() {
+            QualityBand::High if self.quality == 100.0 => 8,
             QualityBand::High => 6, // High quality, slightly slower (was 4) - two steps faster than before
             QualityBand::Balanced => 7, // Balanced (was 5) - two steps faster than before
             QualityBand::Fast => 8, // Speed-biased (was 6) - two steps faster than before
@@ -182,8 +181,13 @@ pub fn encode_jpeg_with_settings(
         validate_encode_dimensions(w, h, "jpeg")?;
         validate_buffer_len(w, h, 3, pixels.len(), "jpeg")?;
 
+        // On thumbnails up to two 4:2:0 MCUs per side, extra scan headers
+        // can cost more than the image. Keep optimized Huffman coding.
+        let sequential = !fast_mode && w <= 32 && h <= 32;
         let mut comp = Compress::new(ColorSpace::JCS_RGB);
-        if !fast_mode {
+        if sequential {
+            comp.set_fastest_defaults();
+        } else if !fast_mode {
             // This resets mozjpeg defaults, so apply quality/chroma/progression afterwards.
             comp.set_scan_optimization_mode(ScanMode::AllComponentsTogether);
         }
@@ -198,15 +202,11 @@ pub fn encode_jpeg_with_settings(
         // =========================================================
 
         comp.set_chroma_sampling_pixel_sizes((2, 2), (2, 2));
-        comp.set_progressive_mode();
-
-        if fast_mode {
-            comp.set_optimize_coding(false);
-            comp.set_optimize_scans(false);
-        } else {
-            comp.set_optimize_coding(true);
-            comp.set_optimize_scans(true);
+        if !sequential {
+            comp.set_progressive_mode();
         }
+        comp.set_optimize_coding(!fast_mode);
+        comp.set_optimize_scans(!fast_mode && !sequential);
 
         let smoothing = if quality_f32 >= 90.0 {
             0
@@ -376,7 +376,14 @@ pub fn encode_avif(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Encod
         validate_buffer_len(width, height, 4, rgba.as_raw().len(), "avif")?;
         let pixels = rgba.as_mut_ptr();
 
-        let mut avif_image = SafeAvifImage::new(width, height, 8, AVIF_PIXEL_FORMAT_YUV420)
+        // At maximum quality preserve chroma edges that even a zero
+        // quantizer cannot recover after 4:2:0 subsampling.
+        let sampling = if quality == 100 {
+            AVIF_PIXEL_FORMAT_YUV444
+        } else {
+            AVIF_PIXEL_FORMAT_YUV420
+        };
+        let mut avif_image = SafeAvifImage::new(width, height, 8, sampling)
             .map_err(|e| LazyImageError::encode_failed("avif", e.to_string()))?;
 
         avif_image
@@ -720,6 +727,7 @@ mod tests {
             let fastest = QualitySettings::new(40);
 
             assert_eq!(high.avif_speed(), 6);
+            assert_eq!(QualitySettings::new(100).avif_speed(), 8);
             assert_eq!(balanced.avif_speed(), 7);
             assert_eq!(fast.avif_speed(), 8);
             assert_eq!(fastest.avif_speed(), 9);
