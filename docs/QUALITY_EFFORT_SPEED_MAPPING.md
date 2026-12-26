@@ -5,7 +5,9 @@ The native encoders map quality values from 1 to 100 to format-specific settings
 ## JPEG (mozjpeg)
 - `fast_mode: false` (default) enables aggressive quality optimizations.
 - `fast_mode: true` selects the faster JPEG configuration; it does not guarantee another engine's speed.
-- The default leaves smoothing off. Fast mode uses 90+ → 0, 70-89 → 5, 60-69 → 10, 1-59 → 18.
+- For progressive JPEG below quality 90, the default uses smoothing 1 only
+  when the sampled mean RGB channel spread exceeds 85. Otherwise it uses 0.
+- Fast mode uses 90+ → 0, 70-89 → 5, 60-69 → 10, 1-59 → 18.
 
 ## WebP
 - `method: 4`, `pass: 1`, `preprocessing: 0` are fixed (sharp-equivalent).

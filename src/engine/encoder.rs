@@ -98,7 +98,20 @@ impl QualitySettings {
     }
 }
 
-/// Encode to JPEG using mozjpeg with RUTHLESS Web-optimized settings
+/// Sample at most 1024 pixels. Treat a mean channel spread above a third
+/// of the RGB range as high chroma, independent of image size or format.
+fn high_chroma(rgb: &[u8]) -> bool {
+    let pixels = rgb.chunks_exact(3);
+    let stride = pixels.len().div_ceil(1024).max(1);
+    let samples = pixels.step_by(stride);
+    let count = samples.len();
+    let total: usize = samples
+        .map(|p| usize::from(p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])))
+        .sum();
+    total > count * (u8::MAX as usize / 3)
+}
+
+/// Encode to JPEG using mozjpeg.
 ///
 /// This function uses high-quality settings by default. For faster encoding
 /// (matching Sharp's speed), use `encode_jpeg_with_settings` with `fast_mode: true`.
@@ -158,7 +171,6 @@ pub fn encode_jpeg_with_settings(
         comp.set_optimize_coding(!fast_mode);
         comp.set_optimize_scans(!fast_mode && !sequential);
 
-        // Leave detail intact for mozjpeg's trellis quantizer.
         if fast_mode {
             comp.set_smoothing_factor(match quality {
                 90.. => 0,
@@ -166,6 +178,10 @@ pub fn encode_jpeg_with_settings(
                 60.. => 10,
                 _ => 18,
             });
+        } else if !sequential && quality < 90 && high_chroma(pixels) {
+            // The lightest filter reduces color-edge noise before 4:2:0
+            // subsampling. On muted images it can erase fine detail.
+            comp.set_smoothing_factor(1);
         }
 
         let estimated_size = (w as usize * h as usize * 3 / 10).max(4096);
@@ -482,6 +498,14 @@ mod tests {
                 headers.push((marker, payload));
                 offset = end;
             }
+        }
+
+        #[test]
+        fn chroma_uses_mean_channel_spread() {
+            assert!(!high_chroma(&[0, 85, 0, 255, 170, 255]));
+            assert!(high_chroma(&[0, 86, 0, 255, 170, 255]));
+            assert!(!high_chroma(&[128, 128, 128].repeat(1025)));
+            assert!(high_chroma(&[255, 0, 0].repeat(1025)));
         }
 
         #[test]

@@ -59,6 +59,21 @@ assert.throws(()=>selectMatches([{bytes:1,ssim:1.001}],1,1),/candidate/);
 
 async function checkEncodeTargets() {
   const { entries } = require('../benchmarks/corpus/release-manifest.json');
+  for (const [id, format, quality] of [['jpeg-verification-io', 'jpeg', 80], ['coffee', 'avif', 60], ['ui-2', 'avif', 60]]) {
+    const input = resolveRoot(entries.find(entry => entry.id === id).path);
+    const reference = await sharp(input).rotate().resize(320, null, { withoutEnlargement: true })
+      .flatten({ background: '#fff' }).png().toBuffer();
+    const output = await ImageEngine.from(reference).toBuffer(format, quality);
+    const anchor = await sharp(reference).toFormat(format, format === 'jpeg' ? { quality, mozjpeg: true } : { quality }).toBuffer();
+    const actual = await calculateQualityMetrics(output, reference);
+    const target = await calculateQualityMetrics(anchor, reference);
+    assert.ok(actual.ssim >= target.ssim && output.length <= anchor.length,
+      `${id}/${format}: SSIM ${actual.ssim} vs ${target.ssim}, bytes ${output.length} vs ${anchor.length}`);
+    if (format === 'avif') {
+      assert.ok(output.length > 512);
+      assert.equal(output.readUInt32BE(0), 24, 'opaque AVIF should use compact brands');
+    }
+  }
   for (const id of ['alpha-1', 'alpha-2', 'transparent-avif']) {
     const input = resolveRoot(entries.find(entry => entry.id === id).path);
     const reference = await sharp(input).rotate().resize(320, null, { withoutEnlargement: true })

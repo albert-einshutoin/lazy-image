@@ -990,9 +990,11 @@ async function main() {
         return result;
       };
       try {
+        const inputPath = format === 'avif' ? path.join(parent, 'with-icc.jpg') : INPUT;
+        if (format === 'avif') await writeIccFixture(inputPath, { shared: false, split: false });
         await assertRejected(
           () => compileImage({
-            inputPath: INPUT,
+            inputPath,
             outputDir: path.join(parent, `${format}-malformed-icc-output`),
             policy: { widths: [320], formats: [format], placeholder: false },
           }),
@@ -1062,9 +1064,12 @@ async function main() {
         return result;
       };
       try {
+        // A color profile forces the named, non-compact AVIF container.
+        const inputPath = mutation.format === 'avif' ? path.join(parent, 'with-icc.jpg') : INPUT;
+        if (mutation.format === 'avif') await writeIccFixture(inputPath, { shared: false, split: false });
         await assertRejected(
           () => compileImage({
-            inputPath: INPUT,
+            inputPath,
             outputDir: path.join(parent, `${mutation.name}-output`),
             policy: { widths: [320], formats: [mutation.format], placeholder: false },
           }),

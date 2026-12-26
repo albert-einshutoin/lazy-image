@@ -90,6 +90,8 @@ async function main() {
       ['compact-name', 'infe', 0, (b, o) => { b[o + 16] = 1; }],
       ['compact-profile', 'av1C', 0, (b, o) => b.writeUInt16BE(0x3f00, o + 5)],
       ['compact-sequence-mismatch', 'mdat', 0, (b, o) => { b[o + 9] ^= 0x40; }],
+      ['compact-frame-type', 'mdat', 0, (b, o) => { b[o + 8 + b[o + 7]] = 0x2a; }],
+      ['compact-frame-length', 'mdat', 0, (b, o) => { b[o + 9 + b[o + 7]] ^= 1; }],
       ...[1, 28, 29, 30].map(level => [`compact-level-${level}`, 'av1C', 0, (b, o) => {
         // Matching forged levels must fail even when the field is not reserved.
         const sequence = b.indexOf('mdat') + 8;
