@@ -82,6 +82,15 @@ batch, up to ten pairs; unresolved uncertainty fails the diagnostic. Sharp and
 WebP remain recorded controls. This small experiment is not a universal latency
 guarantee, and a successful warn-mode historical comparison is a separate result.
 
+For a six-platform comparison, dispatch `CI.yml` on the candidate branch with
+`compare_main: true` and `dry_run: true`. Each runner builds main separately and
+times it against the same candidate binding used for the quality checks and
+tarballs. The paired command's `--extended` option specifies 20 pairs up front
+and one additional 20 only for an inconclusive interval. The output checks,
+threshold and failure rules stay the same. Before combining results, verify
+both revisions in every `quality-*/paired/summary.json` against the intended
+commits, since main can advance between checkouts.
+
 ## Failure Handling Policy
 
 - Scheduled runs: `warn` mode (do not fail workflow on regression).

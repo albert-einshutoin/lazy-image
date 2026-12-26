@@ -8,6 +8,7 @@ Use the existing package scripts and GitHub workflows; do not duplicate their im
 | Complete local tests | `npm test` |
 | Existing benchmark and claim checks | `npm run test:bench` |
 | Bounded same-host A/B timing diagnostic (#913) | `npm run test:bench:paired -- --base <isolated-checkout> --candidate <isolated-checkout> --output <new-directory>`; manual `.github/workflows/benchmark-regression.yml`, `matched_diagnostic: true` |
+| Six-platform same-host timing against main | Manual `.github/workflows/CI.yml` with `compare_main: true` for `test:bench:paired` with `--extended`, plus `dry_run: true` for quality, packaging and smoke checks |
 | Compiler/quality release evidence | `npm run test:bench:release` locally. Manual `.github/workflows/CI.yml` with `full_validation: true` and `dry_run: true` runs the same checks on all six native builds and retains `quality-<platform>` artifacts. |
 | PR impact plan and execution | `npm run ci:plan-tests`, `npm run ci:run-tests` |
 | Complete hosted validation | `.github/workflows/CI.yml`, `full_validation: true` on manual runs |
