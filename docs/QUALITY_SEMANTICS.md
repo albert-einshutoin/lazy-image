@@ -7,7 +7,7 @@ number does not promise equal quality, size or latency across formats or librari
 |---|---|---|
 | JPEG | 85 | Lossy encoding; increasing quality generally preserves more detail |
 | WebP | 80 | Lossy quality and related encoder settings |
-| AVIF | 60 | Quantization and speed settings depend on the quality band |
+| AVIF | 60 | Quality controls quantization. At 100, full chroma and a faster encoding preset are used |
 | PNG | Ignored | Lossless output; omit quality to make the intent clear |
 
 When provided, quality must be an integer from 1 through 100. `undefined` selects

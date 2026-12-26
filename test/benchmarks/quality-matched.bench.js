@@ -13,12 +13,13 @@ function selectMatches(candidates, targetSsim, maxBytes) {
     if (!Number.isSafeInteger(c.bytes) || c.bytes < 1 || !Number.isFinite(c.ssim)
       || c.ssim < -1 - SSIM_EPSILON || c.ssim > 1 + SSIM_EPSILON) throw new Error('invalid quality candidate');
   }
-  return {
-    qualityMatched: candidates.filter(c => c.ssim >= targetSsim)
-      .sort((a, b) => a.bytes - b.bytes || b.ssim - a.ssim)[0] || null,
-    byteMatched: candidates.filter(c => c.bytes <= maxBytes)
-      .sort((a, b) => b.ssim - a.ssim || a.bytes - b.bytes)[0] || null,
-  };
+  const qualityMatched = candidates.filter(c => c.ssim >= targetSsim)
+    .sort((a, b) => a.bytes - b.bytes || b.ssim - a.ssim)[0] || null;
+  const byteMatched = candidates.filter(c => c.bytes <= maxBytes)
+    .sort((a, b) => b.ssim - a.ssim || a.bytes - b.bytes)[0] || null;
+  // The highest-SSIM candidate under the cap is also the best joint match.
+  const jointMatched = byteMatched && byteMatched.ssim >= targetSsim ? byteMatched : null;
+  return { qualityMatched, byteMatched, jointMatched };
 }
 
 const { readCorpusManifest, verifyCorpusManifest, sha256, distribution, isolatedCase } = require('../helpers/benchmark-corpus');
@@ -75,11 +76,12 @@ async function runBenchmark() {
       row.matches = Object.fromEntries(['lazy', 'sharp'].map(engine =>
         [engine, selectMatches(row.measurements[engine].candidates, anchor.ssim, anchor.bytes)]));
       rows.push(row);
-      console.log(`${entry.id}/${format}: lazy quality=${row.matches.lazy.qualityMatched?.quality ?? 'unmet'}, bytes=${row.matches.lazy.byteMatched?.quality ?? 'unmet'}`);
+      const { qualityMatched, byteMatched, jointMatched } = row.matches.lazy;
+      console.log(`${entry.id}/${format}: lazy quality=${qualityMatched?.quality ?? 'unmet'}, bytes=${byteMatched?.quality ?? 'unmet'}, joint=${jointMatched?.quality ?? 'unmet'}`);
     }
   }
   const artifact = {
-    schemaVersion: 2, benchmark: 'quality-matched', generatedAt: new Date().toISOString(),
+    schemaVersion: 3, benchmark: 'quality-matched', generatedAt: new Date().toISOString(),
     environment: {
       revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: resolveRoot(), encoding: 'utf8' }).trim(),
       dirty: execFileSync('git', ['status', '--porcelain'], { cwd: resolveRoot(), encoding: 'utf8' }).trim().length > 0,
@@ -93,6 +95,7 @@ async function runBenchmark() {
       qualities, trials: 3, search: 'exhaustive over recorded grid; no monotonicity assumption',
       qualityMatched: 'smallest candidate meeting common SSIM floor; null means unmet',
       byteMatched: 'highest SSIM within common byte cap; null means unmet',
+      jointMatched: 'highest SSIM meeting both constraints in the same output; null means unmet',
       reference: 'sharp auto-orient, resize to at most 320px wide, composite on white, PNG; identical for both encoders',
       limits: 'SSIM is a proxy, not human perceptual equivalence. Alpha composited here; compiler suite tests preservation. Codec-only, not compiler E2E. Hostile inputs excluded and tested separately by compiler suite.',
       timing: 'three sequential encodes per candidate; p50/p90/worst nearest rank; process isolated per fixture/format/engine; no universal speed claim',
@@ -101,6 +104,7 @@ async function runBenchmark() {
     summary: Object.fromEntries(['lazy','sharp'].map(engine=>[engine, {
       cases: rows.length, qualityMet: rows.filter(r=>r.matches[engine].qualityMatched).length,
       byteMet: rows.filter(r=>r.matches[engine].byteMatched).length,
+      jointMet: rows.filter(r=>r.matches[engine].jointMatched).length,
       byteTargetRate: rows.filter(r=>r.matches[engine].byteMatched).length / rows.length,
       candidatesPerCase: qualities.length, encodesPerCase: qualities.length * 3,
     }])), rows,
@@ -119,4 +123,4 @@ if (require.main === module) {
     : runBenchmark();
   operation.catch(error => { console.error(error); process.exitCode = 1; });
 }
-module.exports = { selectMatches, runBenchmark };
+module.exports = { selectMatches, runBenchmark, qualities };

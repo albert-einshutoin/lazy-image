@@ -1573,11 +1573,10 @@ avifResult avifEncoderFinish(avifEncoder * encoder, avifRWData * output)
             AVIF_CHECKERR(avifSequenceHeaderParse(&sequenceHeader, (const avifROData *)&firstSample->data, codecType),
                           avifGetErrorForItemCategory(item->itemCategory));
             item->av1C = sequenceHeader.av1C;
-            // For a single tiny color payload the normal container costs 282 bytes.
-            // Omit optional labels, profile brands and duplicate nclx only when
-            // the coded sequence itself carries all the same color information.
+            // The redundant container fields cost 40 bytes regardless of sample
+            // size. Omit them only if the sequence carries the same color data.
             compactStill = encoder->data->items.count == 1 && item->itemCategory == AVIF_ITEM_COLOR &&
-                           item->encodeOutput->samples.count == 1 && firstSample->data.size <= 256 &&
+                           item->encodeOutput->samples.count == 1 &&
                            codecType == AVIF_CODEC_TYPE_AV1 && sequenceHeader.reduced_still_picture_header &&
                            (sequenceHeader.yuvFormat == AVIF_PIXEL_FORMAT_YUV420 || sequenceHeader.yuvFormat == AVIF_PIXEL_FORMAT_YUV444) &&
                            !imageMetadata->icc.size &&

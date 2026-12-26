@@ -108,7 +108,7 @@ function generate() {
   for (const pkg of metadata.packages.filter(pkg => pkg.name !== 'lazy-image' && selected.has(`${pkg.name} ${pkg.version}`))
     .sort((a, b) => `${a.name} ${a.version}`.localeCompare(`${b.name} ${b.version}`, 'en'))) {
     const dir = path.dirname(pkg.manifest_path);
-    const recursive = ['libavif-sys', 'libwebp-sys', 'mozjpeg-sys', 'tikv-jemalloc-sys', 'libdeflate-sys', 'libfuzzer-sys'].includes(pkg.name);
+    const recursive = ['libavif-sys', 'libaom-sys', 'libwebp-sys', 'mozjpeg-sys', 'tikv-jemalloc-sys', 'libdeflate-sys', 'libfuzzer-sys'].includes(pkg.name);
     const files = legalFiles(dir, recursive).map(name => ({ path: name, bytes: fs.readFileSync(path.join(dir, name)) }));
     const extra = upstream.find(entry => entry.name === pkg.name && entry.version === pkg.version);
     if (extra) {
@@ -119,7 +119,7 @@ function generate() {
     const procMacroOnly = pkg.targets.some(target => target.kind.includes('proc-macro')) &&
       !pkg.targets.some(target => target.kind.includes('lib'));
     assert.ok(files.length || procMacroOnly, `No license text found for ${pkg.name} ${pkg.version}`);
-    notice += `\n\n===== ${pkg.name} ${pkg.version} | ${pkg.license} =====\nRepository: ${pkg.repository || pkg.homepage || 'see crate manifest'}\nAuthors: ${pkg.authors.join(', ')}\n`;
+    notice += `\n\n===== ${pkg.name} ${pkg.version} | ${pkg.license} =====\nRepository: ${pkg.repository || pkg.homepage || 'see crate manifest'}\nAuthors: ${pkg.authors.join(', ') || 'not specified'}\n`;
     if (!files.length) notice += 'Build-time proc macro only; upstream package supplies an SPDX declaration without a separate license file. No proc-macro source is redistributed.\n';
     for (const file of files) notice += `\n--- ${file.path} ---\n${file.bytes.toString('utf8').trimEnd()}\n`;
     const crateChecksum = pkg.source?.startsWith('registry+') ? checksums.get(`${pkg.name} ${pkg.version} ${pkg.source}`) : null;

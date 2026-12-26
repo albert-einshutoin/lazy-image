@@ -48,23 +48,10 @@ fn validate_lossy_quality(quality: u8) -> EncoderResult<u8> {
     crate::ops::Quality::new(quality).map(|quality| quality.get())
 }
 
-/// Single source of truth for mapping quality (1-100) to per-format encoder knobs.
-/// Bands are fixed (WebP filter_strength keeps sharp-compatible 80/60 thresholds):
-/// - High (>=85): AVIF speed 6, or 8 with full chroma at quality 100
-/// - Balanced (70-84): Balanced, AVIF speed 7
-/// - Fast (50-69): Speed leaning, AVIF speed 8
-/// - Fastest (<50): Lowest quality / fastest, AVIF speed 9
+/// Per-format settings for a validated quality in 1..=100.
 #[derive(Debug, Clone, Copy)]
 pub struct QualitySettings {
     quality: f32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum QualityBand {
-    High,
-    Balanced,
-    Fast,
-    Fastest,
 }
 
 impl QualitySettings {
@@ -74,77 +61,57 @@ impl QualitySettings {
         }
     }
 
-    fn band(&self) -> QualityBand {
-        if self.quality >= 85.0 {
-            QualityBand::High
-        } else if self.quality >= 70.0 {
-            QualityBand::Balanced
-        } else if self.quality >= 50.0 {
-            QualityBand::Fast
-        } else {
-            QualityBand::Fastest
-        }
-    }
-
-    // WebP settings - sharp-equivalent balanced settings
-    // Optimized for speed while maintaining quality parity with sharp
+    // Keep libwebp's balanced defaults. Extra spatial noise shaping and
+    // automatic filtering traded away detail even at the same byte cost.
     pub fn webp_method(&self) -> i32 {
-        // Use method 4 for all quality levels (balanced, sharp-equivalent)
-        // Method 4 provides optimal speed/quality trade-off
         4
     }
 
     pub fn webp_pass(&self) -> i32 {
-        // Use single pass for all quality levels (sharp-equivalent)
-        // Single pass is ~3-5x faster than multi-pass with minimal quality impact
         1
     }
 
     pub fn webp_preprocessing(&self) -> i32 {
-        // No preprocessing (sharp-equivalent)
-        // Disabling preprocessing improves speed by ~10-15%
         0
     }
 
     pub fn webp_sns_strength(&self) -> i32 {
-        match self.band() {
-            QualityBand::High => 50,
-            QualityBand::Balanced => 70,
-            QualityBand::Fast | QualityBand::Fastest => 80,
-        }
+        50
     }
 
     pub fn webp_filter_strength(&self) -> i32 {
-        if self.quality >= 80.0 {
-            20
-        } else if self.quality >= 60.0 {
-            30
-        } else {
-            40
-        }
+        60
     }
 
     pub fn webp_filter_sharpness(&self) -> i32 {
-        match self.band() {
-            QualityBand::High => 2,
-            QualityBand::Balanced | QualityBand::Fast | QualityBand::Fastest => 0,
-        }
+        0
     }
 
-    // At q100, 4:4:4 increases the work of the first budget probe. Speed 8
-    // retains rav1e's 8x8 partitions for fine edges, unlike speed 9.
     pub fn avif_speed(&self) -> i32 {
-        match self.band() {
-            QualityBand::High if self.quality == 100.0 => 8,
-            QualityBand::High => 6, // High quality, slightly slower (was 4) - two steps faster than before
-            QualityBand::Balanced => 7, // Balanced (was 5) - two steps faster than before
-            QualityBand::Fast => 8, // Speed-biased (was 6) - two steps faster than before
-            QualityBand::Fastest => 9, // Fastest useful (was 7) - two steps faster than before
+        // Spend more effort on lossy encodes. The lossless quantizer used
+        // by the maximum-quality budget probe does not need that search.
+        if self.quality == 100.0 {
+            6
+        } else {
+            4
         }
     }
 }
 
-/// Encode to JPEG using mozjpeg with RUTHLESS Web-optimized settings
+/// Sample at most 1024 pixels. Treat a mean channel spread above a third
+/// of the RGB range as high chroma, independent of image size or format.
+fn high_chroma(rgb: &[u8]) -> bool {
+    let pixels = rgb.chunks_exact(3);
+    let stride = pixels.len().div_ceil(1024).max(1);
+    let samples = pixels.step_by(stride);
+    let count = samples.len();
+    let total: usize = samples
+        .map(|p| usize::from(p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2])))
+        .sum();
+    total > count * (u8::MAX as usize / 3)
+}
+
+/// Encode to JPEG using mozjpeg.
 ///
 /// This function uses high-quality settings by default. For faster encoding
 /// (matching Sharp's speed), use `encode_jpeg_with_settings` with `fast_mode: true`.
@@ -197,10 +164,6 @@ pub fn encode_jpeg_with_settings(
         let quality_f32 = quality as f32;
         comp.set_quality(quality_f32);
 
-        // =========================================================
-        // RUTHLESS WEB OPTIMIZATION SETTINGS (Enhanced)
-        // =========================================================
-
         comp.set_chroma_sampling_pixel_sizes((2, 2), (2, 2));
         if !sequential {
             comp.set_progressive_mode();
@@ -208,21 +171,23 @@ pub fn encode_jpeg_with_settings(
         comp.set_optimize_coding(!fast_mode);
         comp.set_optimize_scans(!fast_mode && !sequential);
 
-        let smoothing = if quality_f32 >= 90.0 {
-            0
-        } else if quality_f32 >= 70.0 {
-            5
-        } else if quality_f32 >= 60.0 {
-            10
-        } else {
-            18
-        };
-        comp.set_smoothing_factor(smoothing);
+        if fast_mode {
+            comp.set_smoothing_factor(match quality {
+                90.. => 0,
+                70.. => 5,
+                60.. => 10,
+                _ => 18,
+            });
+        } else if !sequential && quality < 90 && high_chroma(pixels) {
+            // The lightest filter reduces color-edge noise before 4:2:0
+            // subsampling. On muted images it can erase fine detail.
+            comp.set_smoothing_factor(1);
+        }
 
         let estimated_size = (w as usize * h as usize * 3 / 10).max(4096);
         let mut output = Vec::with_capacity(estimated_size);
 
-        let encoded = {
+        let mut encoded = {
             let mut writer = comp.start_compress(&mut output).map_err(|e| {
                 LazyImageError::encode_failed(
                     "jpeg",
@@ -246,6 +211,13 @@ pub fn encode_jpeg_with_settings(
 
             output
         };
+
+        // Only the exact, density-free APP0 emitted here is redundant.
+        // Preserve custom markers and all entropy-coded data verbatim.
+        const JFIF: &[u8] = b"\xff\xe0\x00\x10JFIF\0\x01\x01\0\0\x01\0\x01\0\0";
+        if encoded[2..].starts_with(JFIF) {
+            encoded.drain(2..2 + JFIF.len());
+        }
 
         if let Some(icc_data) = icc {
             embed_icc_jpeg(encoded, icc_data)
@@ -302,7 +274,6 @@ pub fn encode_webp(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Encod
         config.pass = settings.webp_pass();
         config.preprocessing = settings.webp_preprocessing();
         config.sns_strength = settings.webp_sns_strength();
-        config.autofilter = 1;
         config.filter_strength = settings.webp_filter_strength();
         config.filter_sharpness = settings.webp_filter_sharpness();
 
@@ -376,9 +347,9 @@ pub fn encode_avif(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Encod
         validate_buffer_len(width, height, 4, rgba.as_raw().len(), "avif")?;
         let pixels = rgba.as_mut_ptr();
 
-        // At maximum quality preserve chroma edges that even a zero
-        // quantizer cannot recover after 4:2:0 subsampling.
-        let sampling = if quality == 100 {
+        // Preserve color edges on thumbnails and at maximum quality.
+        // On larger images 4:2:0 saves substantial chroma payload.
+        let sampling = if quality == 100 || width.max(height) <= 256 {
             AVIF_PIXEL_FORMAT_YUV444
         } else {
             AVIF_PIXEL_FORMAT_YUV420
@@ -390,7 +361,7 @@ pub fn encode_avif(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Encod
             .set_color_properties(
                 AVIF_COLOR_PRIMARIES_BT709 as u16,
                 AVIF_TRANSFER_CHARACTERISTICS_SRGB as u16,
-                AVIF_MATRIX_COEFFICIENTS_BT709 as u16,
+                AVIF_MATRIX_COEFFICIENTS_BT601 as u16,
                 AVIF_RANGE_FULL,
             )
             .map_err(|e| LazyImageError::encode_failed("avif", e.to_string()))?;
@@ -527,6 +498,14 @@ mod tests {
                 headers.push((marker, payload));
                 offset = end;
             }
+        }
+
+        #[test]
+        fn chroma_uses_mean_channel_spread() {
+            assert!(!high_chroma(&[0, 85, 0, 255, 170, 255]));
+            assert!(high_chroma(&[0, 86, 0, 255, 170, 255]));
+            assert!(!high_chroma(&[128, 128, 128].repeat(1025)));
+            assert!(high_chroma(&[255, 0, 0].repeat(1025)));
         }
 
         #[test]
@@ -720,40 +699,24 @@ mod tests {
         }
 
         #[test]
-        fn test_quality_band_mapping_boundaries() {
-            let high = QualitySettings::new(90);
-            let balanced = QualitySettings::new(75);
-            let fast = QualitySettings::new(60);
-            let fastest = QualitySettings::new(40);
-
-            assert_eq!(high.avif_speed(), 6);
-            assert_eq!(QualitySettings::new(100).avif_speed(), 8);
-            assert_eq!(balanced.avif_speed(), 7);
-            assert_eq!(fast.avif_speed(), 8);
-            assert_eq!(fastest.avif_speed(), 9);
+        fn test_avif_effort() {
+            assert_eq!(QualitySettings::new(1).avif_speed(), 4);
+            assert_eq!(QualitySettings::new(99).avif_speed(), 4);
+            assert_eq!(QualitySettings::new(100).avif_speed(), 6);
         }
 
         #[test]
-        fn test_quality_settings_webp_mapping_is_stable() {
-            let high = QualitySettings::new(90);
-            assert_eq!(high.webp_method(), 4);
-            assert_eq!(high.webp_pass(), 1);
-            assert_eq!(high.webp_sns_strength(), 50);
-            assert_eq!(high.webp_filter_strength(), 20);
-            assert_eq!(high.webp_filter_sharpness(), 2);
-
-            let balanced = QualitySettings::new(75);
-            assert_eq!(balanced.webp_sns_strength(), 70);
-            assert_eq!(balanced.webp_filter_strength(), 30);
-            assert_eq!(balanced.webp_filter_sharpness(), 0);
-
-            let fast = QualitySettings::new(60);
-            assert_eq!(fast.webp_sns_strength(), 80);
-            assert_eq!(fast.webp_filter_strength(), 30);
-
-            let fastest = QualitySettings::new(40);
-            assert_eq!(fastest.webp_sns_strength(), 80);
-            assert_eq!(fastest.webp_filter_strength(), 40);
+        fn test_quality_settings_webp_match_balanced_defaults() {
+            let defaults = webp::WebPConfig::new().unwrap();
+            for quality in [1, 40, 60, 75, 80, 90, 100] {
+                let settings = QualitySettings::new(quality);
+                assert_eq!(settings.webp_method(), defaults.method);
+                assert_eq!(settings.webp_pass(), defaults.pass);
+                assert_eq!(settings.webp_preprocessing(), defaults.preprocessing);
+                assert_eq!(settings.webp_sns_strength(), defaults.sns_strength);
+                assert_eq!(settings.webp_filter_strength(), defaults.filter_strength);
+                assert_eq!(settings.webp_filter_sharpness(), defaults.filter_sharpness);
+            }
         }
 
         #[test]

@@ -4,8 +4,8 @@
 
 1. **mozjpeg** — Normal mode uses optimized Huffman tables. Images up to 32×32 use a single sequential scan to reduce overhead. Larger images use progressive scans.
 2. **libwebp** — Method 4 (balanced), single-pass encoding (v0.8.1+ optimized for speed)
-3. **libavif** — A single color payload of up to 256 bytes can use a compact header when the AV1 stream already signals the color information. Images with ICC profiles or separate alpha retain the full header.
-4. **Chroma subsampling** — JPEG and AVIF use 4:2:0 except at AVIF quality 100, where 4:4:4 preserves color detail and can increase output size. That setting uses rav1e speed 8 to limit the cost of a maximum-quality budget probe. RGB conversion can still introduce rounding.
+3. **libavif** — A single still color payload can use a compact header when the AV1 stream already signals the same color information. Images with ICC profiles, separate alpha, transforms or light-level metadata retain the full header.
+4. **Chroma subsampling** — JPEG uses 4:2:0. AVIF uses libaom with 4:4:4 at quality 100 or when both dimensions are at most 256 pixels, preserving detail at color boundaries. Larger lossy images use 4:2:0. RGB conversion can still introduce rounding.
 5. **Adaptive preprocessing** — JPEG: compression optimization; WebP (v0.8.1+): speed optimization
 
 ## Memory Management (V8-heap bypass + Copy-on-Write)
