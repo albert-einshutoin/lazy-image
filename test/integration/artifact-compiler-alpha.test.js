@@ -33,6 +33,35 @@ async function main() {
       }
     }
 
+    // Cross the full-chroma cutoff and the first AV1 level boundary with alpha.
+    for (const [width, height, profileLevel] of [[256, 128, 0x20], [257, 128, 0], [512, 289, 1]]) {
+      const inputPath = path.join(parent, `boundary-${width}.png`);
+      const outputDir = path.join(parent, `boundary-${width}`);
+      await fs.writeFile(inputPath, createRgbaPng(width, height, [10, 100, 210, 128]));
+      const { artifacts } = await compileImage({ inputPath, outputDir,
+        policy: { widths: [width], formats: ['avif'], placeholder: false } });
+      const encoded = await fs.readFile(path.join(outputDir, artifacts[0].path));
+      assert.equal(encoded[encoded.indexOf('av1C') + 5], profileLevel);
+      const decoded = await sharp(encoded).raw().toBuffer({ resolveWithObject: true });
+      assert.equal(decoded.info.channels, 4);
+      assert.ok(Math.abs(decoded.data[3] - 128) <= 1);
+    }
+
+    // Exercise both the compact opaque item and a regular item with separate alpha and ICC.
+    for (const input of ['input-255-false.png', 'input-128-true.png']) {
+      const outputDir = path.join(parent, `max-${input}`);
+      const manifest = await compileImage({ inputPath: path.join(parent, input), outputDir,
+        policy: { widths: [32], formats: ['avif'], placeholder: false,
+          budgets: [{ width: 32, format: 'avif', minQuality: 100, maxBytes: 4096 }] } });
+      const [artifact] = manifest.artifacts;
+      const bytes = await fs.readFile(path.join(outputDir, artifact.path));
+      const info = await sharp(bytes).metadata();
+      assert.equal(artifact.quality, 100);
+      assert.equal(info.hasAlpha, input === 'input-128-true.png');
+      assert.equal(info.hasProfile, info.hasAlpha);
+      assert.equal(bytes.readUInt32BE(0), info.hasAlpha ? 32 : 24);
+    }
+
     const inputPath = path.join(parent, 'input-128-false.png');
     const mutations = [
       ['alpha-item-id', 'infe', 1, (b, o) => b.writeUInt16BE(3, o + 8)],
@@ -57,6 +86,19 @@ async function main() {
       ['unknown-box', 'auxC', 0, (b, o) => b.write('junk', o)],
       ['truncated-box', 'auxC', 0, (b, o) => b.writeUInt32BE(7, o - 4)],
       ['missing-reference', 'iref', 0, (b, o) => b.write('iprp', o)],
+      ['compact-handler', 'hdlr', 0, (b, o) => { b[o + 28] = 1; }],
+      ['compact-name', 'infe', 0, (b, o) => { b[o + 16] = 1; }],
+      ['compact-profile', 'av1C', 0, (b, o) => b.writeUInt16BE(0x3f00, o + 5)],
+      ['compact-sequence-mismatch', 'mdat', 0, (b, o) => { b[o + 9] ^= 0x40; }],
+      ['compact-frame-type', 'mdat', 0, (b, o) => { b[o + 8 + b[o + 7]] = 0x2a; }],
+      ['compact-frame-length', 'mdat', 0, (b, o) => { b[o + 9 + b[o + 7]] ^= 1; }],
+      ...[1, 28, 29, 30].map(level => [`compact-level-${level}`, 'av1C', 0, (b, o) => {
+        // Matching forged levels must fail even when the field is not reserved.
+        const sequence = b.indexOf('mdat') + 8;
+        b[o + 5] = (b[o + 5] & 0xe0) | level;
+        b.writeUInt16BE((b.readUInt16BE(sequence) & ~(31 << 6)) | (level << 6), sequence);
+      }]),
+      ['compact-association', 'ipma', 0, (b, o) => { b[o + 17] = 4; }],
     ];
     for (const [name, type, occurrence, mutate] of mutations) {
       const outputDir = path.join(parent, name);
@@ -76,7 +118,8 @@ async function main() {
         return result;
       };
       try {
-        await assert.rejects(() => compileImage({ inputPath, outputDir,
+        const source = name.startsWith('compact-') ? path.join(parent, 'input-255-false.png') : inputPath;
+        await assert.rejects(() => compileImage({ inputPath: source, outputDir,
           policy: { widths: [32], formats: ['webp', 'avif'], placeholder: false } }),
         (error) => error.phase === 'verification' && error.errorCode === 'E900', name);
         assert.ok(injected, name);

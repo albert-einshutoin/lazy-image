@@ -990,9 +990,11 @@ async function main() {
         return result;
       };
       try {
+        const inputPath = format === 'avif' ? path.join(parent, 'with-icc.jpg') : INPUT;
+        if (format === 'avif') await writeIccFixture(inputPath, { shared: false, split: false });
         await assertRejected(
           () => compileImage({
-            inputPath: INPUT,
+            inputPath,
             outputDir: path.join(parent, `${format}-malformed-icc-output`),
             policy: { widths: [320], formats: [format], placeholder: false },
           }),
@@ -1009,24 +1011,17 @@ async function main() {
     });
   }
 
+  // Our encoder omits the default APP0. Inject the entire untrusted segment.
+  function insertApp0(data, name, extra = '') {
+    const payload = Buffer.concat([Buffer.from(name), Buffer.from('00010100000100010000', 'hex'), Buffer.from(extra)]);
+    const header = Buffer.from([0xff, 0xe0, 0, payload.length + 2]);
+    return Buffer.concat([data.subarray(0, 2), header, payload, data.subarray(2)]);
+  }
   for (const mutation of [
-    { format: 'jpeg', name: 'jfif-payload', needle: Buffer.from('JFIF\0'), mutate(data, offset) {
-      const marker = data.indexOf(Buffer.from([0xff, 0xe0]), 2);
-      assert.ok(marker > 0);
-      const length = data.readUInt16BE(marker + 2);
-      const payload = Buffer.concat([data.subarray(marker + 4, marker + 2 + length), Buffer.from('PRIVATE')]);
-      const segment = Buffer.alloc(4 + payload.length);
-      segment[0] = 0xff;
-      segment[1] = 0xe0;
-      segment.writeUInt16BE(payload.length + 2, 2);
-      payload.copy(segment, 4);
-      return Buffer.concat([data.subarray(0, marker), segment, data.subarray(marker + 2 + length)]);
-    } },
-    { format: 'jpeg', name: 'jfxx-segment', needle: Buffer.from('JFIF\0'), mutate(data, offset) {
-      const mutated = Buffer.from(data);
-      mutated.write('JFXX', offset, 'ascii');
-      return mutated;
-    } },
+    { format: 'jpeg', name: 'jfif-payload', needle: Buffer.from([0xff, 0xd8]),
+      mutate: data => insertApp0(data, 'JFIF', 'PRIVATE') },
+    { format: 'jpeg', name: 'jfxx-segment', needle: Buffer.from([0xff, 0xd8]),
+      mutate: data => insertApp0(data, 'JFXX') },
     { format: 'avif', name: 'ftyp-minor', needle: Buffer.from('ftyp'), mutate(data, offset) {
       const mutated = Buffer.from(data);
       mutated[offset + 8] = 1;
@@ -1069,9 +1064,12 @@ async function main() {
         return result;
       };
       try {
+        // A color profile forces the named, non-compact AVIF container.
+        const inputPath = mutation.format === 'avif' ? path.join(parent, 'with-icc.jpg') : INPUT;
+        if (mutation.format === 'avif') await writeIccFixture(inputPath, { shared: false, split: false });
         await assertRejected(
           () => compileImage({
-            inputPath: INPUT,
+            inputPath,
             outputDir: path.join(parent, `${mutation.name}-output`),
             policy: { widths: [320], formats: [mutation.format], placeholder: false },
           }),

@@ -2,6 +2,8 @@
 
 `npm run build` (`scripts/build-native.cjs`) compiles the Rust crate in release mode and writes the platform addon `lazy-image.<platform>.node` plus `lazy-image.<platform>.node.json` (package version and sha256) at the repository root. `lib/native-loader.js` refuses to load a binary whose `.node.json` version or sha256 does not match. `index.js` and `index.d.ts` are tracked files; the build applies postbuild fixups to them but must leave them byte-identical to git.
 
+On native npm builds, `scripts/aom-encoder.cmake` limits libaom to the 8-bit encoder features used here. The build caches Cargo artifacts under `target/native-<preset hash>` (or the configured `CARGO_TARGET_DIR` with the same suffix). Explicit CMake toolchains and cross builds keep their own configuration. Plain Cargo builds use the dependency defaults.
+
 ## Sub-features
 
 - `build-exit` — `npm run build` exits 0

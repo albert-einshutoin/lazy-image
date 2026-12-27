@@ -58,8 +58,8 @@ webp = "0.3"
 zune-png = "0.5"
 
 # AVIF encoding via libavif - AOMedia reference implementation with full ICC profile support
-# Disable default features to avoid dav1d (requires meson build), only enable rav1e for encoding
-libavif-sys = { path = "vendor/libavif-sys", default-features = false, features = ["codec-rav1e"], optional = true }
+# Build only the AV1 encoder. AVIF is an output format.
+libavif-sys = { path = "vendor/libavif-sys", default-features = false, features = ["codec-aom"], optional = true }
 
 # Debug/logging (only used when cow-debug feature is enabled)
 tracing = { version = "0.1", default-features = false, features = ["std"], optional = true }

@@ -82,6 +82,15 @@ batch, up to ten pairs; unresolved uncertainty fails the diagnostic. Sharp and
 WebP remain recorded controls. This small experiment is not a universal latency
 guarantee, and a successful warn-mode historical comparison is a separate result.
 
+For a six-platform comparison, dispatch `CI.yml` on the candidate branch with
+`compare_main: true` and `dry_run: true`. Each runner builds main separately and
+times it against the same candidate binding used for the quality checks and
+tarballs. The paired command's `--extended` option specifies 20 pairs up front
+and one additional 20 only for an inconclusive interval. The output checks,
+threshold and failure rules stay the same. Before combining results, verify
+both revisions in every `quality-*/paired/summary.json` against the intended
+commits, since main can advance between checkouts.
+
 ## Failure Handling Policy
 
 - Scheduled runs: `warn` mode (do not fail workflow on regression).
@@ -108,7 +117,7 @@ guarantee, and a successful warn-mode historical comparison is a separate result
 - The JPEG bake-off sweeps `--distance-candidates` by default and reports both a matched-byte candidate (closest output size to MozJPEG) and a matched-quality candidate (closest SSIM to MozJPEG). Each case also includes its configured baseline distance if it is missing from the requested list. Override with `JPEGLI_DISTANCE_CANDIDATES=0.8,1,1.4,2.2,3.4,5.2,8` or `-- --distance-candidates ...` when tuning a narrower range. Use `--skip-distance-tuning` only for quick wiring smoke checks, not publishable jpegli evidence.
 - Cross-platform impact for this harness is limited to benchmark operation: lazy-image runtime and package contents are unchanged, and `cjpegli` is an operator-provided CLI. Any future backend switch proposal must attach macOS, Linux, and Windows build/package-size impact because that would introduce a production build dependency instead of an optional benchmark tool.
 - `JPEGLI_ALLOW_MISSING=1 npm run test:bench:jpegli` is only for smoke-checking script wiring in environments without jpegli. Do not use skip-mode output as benchmark evidence.
-- Run the AVIF backend bake-off before changing the production libavif backend away from the current rav1e feature.
+- Run the AVIF backend bake-off before changing the production libavif backend (currently encoder-only libaom).
   The harness compares the current lazy-image AVIF path against `avifenc --codec rav1e|aom|svt` on the same resized PNG intermediates and records exact package/crate/tool versions, quality, speed, jobs/thread count, YUV/range settings, output bytes, encode/total wall time, peak RSS when observable, SSIM, PSNR, alpha behavior, and ICC preservation.
 - The AVIF bake-off requires libavif tools with all candidate encoder backends enabled. Set `AVIFENC=/path/to/avifenc` or pass `-- --avifenc /path/to/avifenc` when the binary is not on `PATH`.
 - Homebrew's libavif bottle may not include every encoder backend needed for publishable evidence. Confirm `avifenc --version` lists `rav1e`, `aom`, and `svt`, or build libavif tools from source with all three system codecs enabled.
@@ -146,8 +155,15 @@ encoder uses lossy alpha quality, so these tests do not promise lossless alpha.
 Quality evidence independently evaluates all 13 supported inputs as JPEG/WebP/AVIF
 using a shared auto-oriented PNG reference, resized to at most 320px and composited
 on white. It chooses the smallest candidate meeting a common sharp-anchored SSIM
-floor, and highest SSIM within the anchor's strict byte cap. Anchors are q80
-(JPEG/WebP) and q60 (AVIF), not a claim that equal q means equal perception. Every
+floor and the highest SSIM within the anchor's strict byte cap. The release check
+also requires a single output to meet both targets for every input and format.
+It verifies the full quality grid and recomputes matches from the sharp anchors
+(q80 for mozjpeg and WebP, q60 for AVIF). It also requires the output at that
+exact quality to meet both limits. A different quality can satisfy the grid
+search while failing this fixed-quality check. The quality report (schema 4)
+records `fixedQualityMatched` per row and `fixedQualityMet` in each summary.
+The release report (schema 3) records failures before the command exits with
+an error. Every
 candidate in the recorded grid is encoded three times in a process isolated per
 input/format/engine. JSON retains candidate hashes, raw SSIM, PSNR, timing samples,
 nearest-rank p50/p90/worst, RSS, unmet targets, and source/version information.

@@ -42,7 +42,9 @@ repository = "https://github.com/njaard/libavif-rs"
 no-default-features = true
 
 [dependencies.libaom-sys]
-version = "0.17"
+version = "=0.18.1"
+default-features = false
+features = ["av1_encoder"]
 optional = true
 
 [dependencies.libc]

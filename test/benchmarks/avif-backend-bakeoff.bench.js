@@ -97,10 +97,7 @@ function readCargoLockVersion(crateName) {
 }
 
 function lazyImageAvifSpeed(quality) {
-  if (quality >= 85) return 6;
-  if (quality >= 70) return 7;
-  if (quality >= 50) return 8;
-  return 9;
+  return quality === 100 ? 6 : 4;
 }
 
 function lazyImageAvifThreads() {
@@ -356,8 +353,8 @@ async function encodeLazyImage(referencePng, testCase) {
   const [quality, traits] = await Promise.all([calculateQualityMetrics(data, referencePng), analyzeOutput(data)]);
 
   return {
-    label: 'lazy-image-current-rav1e',
-    backend: 'rav1e',
+    label: 'lazy-image-current-aom',
+    backend: 'aom',
     bytes: data.length,
     avgEncodeMs: average(times),
     avgTotalMs: average(totals),
@@ -394,6 +391,8 @@ async function encodeAvifencBackend(referencePngPath, outputPath, testCase, back
       '420',
       '--range',
       'full',
+      '--cicp',
+      '1/13/6',
       referencePngPath,
       iterationOutputPath,
     ];
@@ -503,7 +502,7 @@ async function runCase(testCase, options) {
       },
       commands: {
         lazyImage: `ImageEngine.from(referencePng).toBufferWithMetrics('avif', ${testCase.quality})`,
-        avifenc: `avifenc --codec <backend> --qcolor ${testCase.quality} --qalpha ${testCase.quality} --speed ${lazyCase.speed} --jobs ${options.jobs} --yuv 420 --range full INPUT OUTPUT`,
+        avifenc: `avifenc --codec <backend> --qcolor ${testCase.quality} --qalpha ${testCase.quality} --speed ${lazyCase.speed} --jobs ${options.jobs} --yuv 420 --range full --cicp 1/13/6 INPUT OUTPUT`,
       },
       lazyImage: baseline,
       backends,
@@ -521,7 +520,7 @@ function buildMarkdown(report) {
     `Platform: ${report.environment.platform}/${report.environment.arch}`,
     `lazy-image: ${report.versions.lazyImage}`,
     `libavif-sys crate: ${report.versions.libavifSys || 'unknown'}`,
-    `rav1e crate: ${report.versions.rav1e || 'unknown'}`,
+    `libaom-sys crate: ${report.versions.libaomSys || 'unknown'}`,
     `avifenc: ${report.tools.avifenc}`,
     `avifenc version: ${report.versions.avifenc || 'unknown'}`,
     `avifenc available codecs: ${report.tools.availableCodecs.length ? report.tools.availableCodecs.join(', ') : 'unknown'}`,
@@ -533,7 +532,7 @@ function buildMarkdown(report) {
     '',
     ...buildCorpusManifestMarkdown(report.corpus),
     '',
-    'Command shape: `avifenc --codec <backend> --qcolor <quality> --qalpha <quality> --speed <speed> --jobs <jobs> --yuv 420 --range full INPUT OUTPUT`',
+    'Command shape: `avifenc --codec <backend> --qcolor <quality> --qalpha <quality> --speed <speed> --jobs <jobs> --yuv 420 --range full --cicp 1/13/6 INPUT OUTPUT`',
     'Quality/CQ mapping: `qcolor` and `qalpha` use the libavif 0..100 quality scale; codec-specific quantizer mapping remains inside libavif/avifenc.',
     `Tune settings: ${report.settings.tune}`,
     '',
@@ -687,7 +686,7 @@ async function main() {
     versions: {
       lazyImage: readPackageVersion(),
       libavifSys: readCargoLockVersion('libavif-sys'),
-      rav1e: readCargoLockVersion('rav1e'),
+      libaomSys: readCargoLockVersion('libaom-sys'),
       avifenc: probe.versionLine,
       avifencCodecs: probe.codecVersions,
     },
@@ -712,7 +711,7 @@ async function main() {
     }),
     corpus,
     commandShape:
-      'avifenc --codec <backend> --qcolor <quality> --qalpha <quality> --speed <speed> --jobs <jobs> --yuv 420 --range full INPUT OUTPUT',
+      'avifenc --codec <backend> --qcolor <quality> --qalpha <quality> --speed <speed> --jobs <jobs> --yuv 420 --range full --cicp 1/13/6 INPUT OUTPUT',
     timingNote:
       'lazy-image encodeMs/totalMs come from native ProcessingMetrics; avifenc encodeMs/totalMs measure child-process wall time from the same resized PNG reference input.',
     results,
