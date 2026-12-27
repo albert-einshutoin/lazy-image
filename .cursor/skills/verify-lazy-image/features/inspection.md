@@ -6,7 +6,7 @@
 
 - `inspect-dims` — JPEG and PNG width, height and format
 - `inspect-buffer-parity` — `inspect(buffer)` equals `inspectFile(path)`
-- `inspect-async-parity` — `inspectFileAsync(path)` resolves on the worker pool to the same metadata as `inspectFile(path)` (resolving relative paths at call time before a later `process.chdir()`), and rejects missing or unsupported paths with `E101` / `E111`
+- `inspect-async-parity` — `inspectFileAsync(path)` returns a Promise that resolves on the worker pool to the same metadata as `inspectFile(path)` (resolving relative paths at call time before a later `process.chdir()`), rejects missing or unsupported files asynchronously with `E101` / `E111`, and throws `E400` (UserError) synchronously on a blank path (`' '`)
 - `inspect-header-only` — the first 4 KiB of the 5000x5000 JPEG (pixel decode of those bytes fails with `E131`) still inspect as `jpeg` 5000x5000, via both `inspect` and `inspectFile`
 - `inspect-speed` — `inspectFile` averages under 5 ms per call (timing only)
 - `inspect-orientation` — `test_with_exif.jpg` reports `orientation: 6`, `orientationKnown: true`
@@ -31,11 +31,11 @@ Expected output (exit 0; the timing detail varies):
 ```
 PASS: inspectFile reads JPEG and PNG dimensions and format
 PASS: inspect(buffer) returns the same result as inspectFile(path)
-PASS: inspectFileAsync matches inspectFile (even across process.chdir) and rejects bad paths
+PASS: inspectFileAsync returns a Promise (even across process.chdir), rejects bad files, and throws E400 sync on blank path
 PASS: inspect and inspectFile read size from the header alone (first 4 KiB of a 5000x5000 JPEG)
   4096 of 3.2 MB read; pixel decode of the same bytes fails with E131
 PASS: inspectFile averages < 5 ms per call over 100 calls
-  average 0.020 ms
+  average 0.024 ms
 PASS: inspectFile reports EXIF orientation 6 for test_with_exif.jpg
 PASS: inspect of non-image bytes fails with E131 (CodecError)
 PASS: inspectFile of AVIF and GIF fails with E111 (CodecError)
@@ -47,6 +47,6 @@ SUMMARY: 9 pass, 0 fail, 0 skip
 
 - The timing check is not evidence of header-only reading; the truncated-file check is.
 - Invalid bytes give `E131`, not E415. Recognized-but-unsupported formats (AVIF, GIF) give `E111 Unsupported image format: <fmt>`.
-- `inspect()` / `inspectFile()` are synchronous and throw rather than reject; `inspectFileAsync()` returns a Promise that rejects with the same structured errors and resolves relative paths at call time.
+- `inspect()` / `inspectFile()` are synchronous and throw rather than reject. `inspectFileAsync()` resolves relative paths at call time and returns a Promise that rejects on file or format errors (`E101`, `E111`, `E131`), except when `path.trim()` is empty (for example `""` or `" "`): argument validation throws `E400` (UserError) synchronously before returning a Promise, so `.catch()` never runs.
 - `orientation` is omitted both when it is absent and when it is unknown; read `orientationKnown` to tell them apart. A small file with no EXIF (a 64x64 JPEG, PNG or WebP) reports `orientationKnown: true`. The EXIF scan is capped at 64 KiB, so a larger JPEG with no EXIF segment, such as `test_100KB_1057x1057.jpg`, reports `orientationKnown: false`.
 - `inspectFile()` and `inspectFileAsync()` of a missing file report category ResourceLimit (2) with `E101`.

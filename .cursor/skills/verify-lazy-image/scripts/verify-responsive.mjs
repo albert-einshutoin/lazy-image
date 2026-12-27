@@ -69,31 +69,43 @@ await check('compileImage writes the artifacts, placeholder and manifest it repo
   assert.deepEqual([manifest.metadata.exif, manifest.metadata.gps], ['stripped', 'stripped']);
 });
 
-await check('planImage previews normalized widths, omittedWidths and cacheKey, and rejects outputDir with E400', async () => {
+await check('planImage previews normalized widths, omittedWidths and 64-hex cacheKey, and rejects outputDir with E400', async () => {
   const compiled = JSON.parse(readFileSync(path.join(out, 'compiled', 'manifest.json'), 'utf8'));
   const plan = await planImage({ inputPath: input, policy: { widths: [320, 640, 2000], formats: ['webp'], placeholder: true } });
   assert.deepEqual(plan.policy.widths, [320, 640]);
   assert.deepEqual(plan.omittedWidths, [2000]);
+  assert.equal(typeof plan.cacheKey, 'string');
+  assert.match(plan.cacheKey, /^[a-f0-9]{64}$/, `invalid plan cacheKey: ${plan.cacheKey}`);
   assert.equal(plan.cacheKey, compiled.cacheKey);
   await expectErrorCode(() => planImage({ inputPath: input, policy: {}, outputDir: path.join(out, 'forbidden') }), 'E400', 'UserError');
 });
 
-await check('compileImage enforces budget minQuality..maxQuality bounds and rejects infeasible budgets with E300', async () => {
-  const dir = path.join(out, 'compiled-budget');
-  rmSync(dir, { recursive: true, force: true });
-  const budget = { width: 64, format: 'webp', maxBytes: 100_000, minQuality: 50, maxQuality: 70 };
-  const manifest = await compileImage({
-    inputPath: input, outputDir: dir, policy: { widths: [64], formats: ['webp'], placeholder: false, budgets: [budget] },
-  });
-  const [artifact] = manifest.artifacts;
-  assert.ok(artifact.quality >= 50 && artifact.quality <= 70, `quality ${artifact.quality} outside 50..70`);
-  assert.ok(artifact.bytes <= 100_000, `bytes ${artifact.bytes} exceeded budget`);
-  assert.deepEqual(manifest.policy.budgets, [budget]);
-  const infeasibleDir = path.join(out, 'compiled-infeasible');
-  rmSync(infeasibleDir, { recursive: true, force: true });
-  const infeasiblePolicy = { widths: [64], formats: ['webp'], placeholder: false, budgets: [{ ...budget, maxBytes: 1 }] };
-  await expectErrorCode(() => compileImage({ inputPath: input, outputDir: infeasibleDir, policy: infeasiblePolicy }), 'E300', 'CodecError');
-  assert.ok(!existsSync(infeasibleDir), 'output directory was created');
+await check('compileImage enforces budget minQuality..maxQuality bounds and rejects budgets only met below minQuality with E300', async () => {
+  const compileBudget = async (name, budget) => {
+    const dir = path.join(out, name);
+    rmSync(dir, { recursive: true, force: true });
+    return compileImage({ inputPath: input, outputDir: dir, policy: { widths: [64], formats: ['webp'], placeholder: false, budgets: [budget] } });
+  };
+  const [q30] = (await compileBudget('probe-q30', { width: 64, format: 'webp', maxBytes: 100_000, minQuality: 30, maxQuality: 30 })).artifacts;
+  const [q50] = (await compileBudget('probe-q50', { width: 64, format: 'webp', maxBytes: 100_000, minQuality: 50, maxQuality: 50 })).artifacts;
+  const [q70] = (await compileBudget('probe-q70', { width: 64, format: 'webp', maxBytes: 100_000, minQuality: 70, maxQuality: 70 })).artifacts;
+  assert.ok(q30.bytes < q50.bytes && q50.bytes < q70.bytes, `expected 64px WebP bytes q30 < q50 < q70, got ${q30.bytes}, ${q50.bytes}, ${q70.bytes}`);
+
+  const feasibleBudget = { width: 64, format: 'webp', maxBytes: q50.bytes, minQuality: 50, maxQuality: 70 };
+  const feasible = await compileBudget('compiled-budget', feasibleBudget);
+  const [selected] = feasible.artifacts;
+  assert.ok(selected.quality >= 50 && selected.quality < 70, `quality ${selected.quality} did not step down below 70 into 50..69`);
+  assert.ok(selected.bytes <= q50.bytes, `bytes ${selected.bytes} exceeded ${q50.bytes}`);
+  assert.deepEqual(feasible.policy.budgets, [feasibleBudget]);
+
+  // q30.bytes is achievable at quality 30..49, but impossible in 50..70:
+  // if minQuality is ignored (defaulting to 30), this wrongly succeeds instead of throwing E300.
+  const floorDir = path.join(out, 'compiled-below-floor');
+  rmSync(floorDir, { recursive: true, force: true });
+  const floorPolicy = { widths: [64], formats: ['webp'], placeholder: false, budgets: [{ width: 64, format: 'webp', maxBytes: q30.bytes, minQuality: 50, maxQuality: 70 }] };
+  await expectErrorCode(() => compileImage({ inputPath: input, outputDir: floorDir, policy: floorPolicy }), 'E300', 'CodecError');
+  assert.ok(!existsSync(floorDir), 'output directory was created');
+  return `64px WebP q30=${q30.bytes}B, q50=${q50.bytes}B, q70=${q70.bytes}B; ${q30.bytes}B budget with 50..70 rejected with E300`;
 });
 
 await check('compileImage with widths [] fails with E400 and publishes nothing', async () => {

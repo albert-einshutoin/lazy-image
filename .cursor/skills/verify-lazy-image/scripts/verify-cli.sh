@@ -65,10 +65,15 @@ why=""
 if [ "$CODE" -ne 0 ]; then why="exit $CODE: $(head -c 300 "$ERR")"
 elif [ -s "$ERR" ]; then why="stderr not empty: $(head -c 300 "$ERR")"
 elif ! json_check "$OUT" 'm.schemaVersion === 1 && m.policy.widths.join() === "320,640" && m.omittedWidths.join() === "2000"'; then why="stdout is not the expected plan"
-elif [ "$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).cacheKey)' "$OUT")" != \
-       "$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).cacheKey)' "$WORK/out/manifest.json")" ]; then why="plan cacheKey differs from compile manifest cacheKey"
+elif ! node -e '
+  const fs = require("node:fs");
+  const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+  const hex64 = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+  process.exit(hex64(plan.cacheKey) && plan.cacheKey === manifest.cacheKey ? 0 : 1);
+' "$OUT" "$WORK/out/manifest.json"; then why="plan/manifest cacheKey missing, not 64-char hex, or mismatched"
 fi
-result "plan succeeds: exit 0, empty stderr, omittedWidths [2000], cacheKey == compile manifest" "$why"
+result "plan succeeds: exit 0, empty stderr, omittedWidths [2000], 64-hex cacheKey == compile manifest" "$why"
 
 # 3. Placeholder
 echo '{"widths":[320],"placeholder":true}' >"$WORK/policy-ph.json"

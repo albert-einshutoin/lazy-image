@@ -5,7 +5,7 @@
 ## Sub-features
 
 - `cli-success` — exit 0, empty stderr, stdout manifest equals `manifest.json`, artifacts on disk
-- `cli-plan-preview` — `plan` exits 0, empty stderr, reports `omittedWidths` for requests wider than the source, and matches `compile`'s `cacheKey`
+- `cli-plan-preview` — `plan` exits 0, empty stderr, reports `omittedWidths` for requests wider than the source, and emits a 64-character hex `cacheKey` equal to `compile`'s `cacheKey`
 - `cli-placeholder` — `placeholder: true` writes `placeholder.webp` and lists it in the manifest
 - `cli-plan-failure` — `widths: []` exits 1 with `[E400]`, empty stdout, no output directory
 - `cli-existing-dir` — an existing `--out-dir` exits 1 with `[E301]` and is left untouched
@@ -28,7 +28,7 @@ Each CLI run is bounded to 60 s by `timeout` when installed and by `perl -e 'ala
 
 ```
 PASS: compile succeeds: exit 0, empty stderr, stdout manifest == manifest.json, 2 artifacts on disk
-PASS: plan succeeds: exit 0, empty stderr, omittedWidths [2000], cacheKey == compile manifest
+PASS: plan succeeds: exit 0, empty stderr, omittedWidths [2000], 64-hex cacheKey == compile manifest
 PASS: placeholder:true writes placeholder.webp and reports it in the manifest
 PASS: widths [] fails: exit 1, [E400] on stderr, empty stdout, no out dir
 PASS: existing out dir is refused: exit 1, [E301], directory left empty
