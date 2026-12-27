@@ -3,17 +3,19 @@ const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { gunzipSync } = require('node:zlib');
 
 const root = path.resolve(__dirname, '..');
 const artifacts = path.resolve(process.argv[2] || 'artifacts');
 const output = path.resolve(process.argv[3] || 'candidate');
+// Platform, binary format and exact compressed bytes of its published npm v2.0.0 tarball.
 const platforms = {
-  'x86_64-apple-darwin': ['darwin-x64', /Mach-O 64-bit.*x86_64/],
-  'aarch64-apple-darwin': ['darwin-arm64', /Mach-O 64-bit.*arm64/],
-  'x86_64-pc-windows-msvc': ['win32-x64-msvc', /PE32\+.*x86-64/],
-  'x86_64-unknown-linux-gnu': ['linux-x64-gnu', /ELF 64-bit.*x86-64/],
-  'aarch64-unknown-linux-gnu': ['linux-arm64-gnu', /ELF 64-bit.*(ARM aarch64|AArch64)/],
-  'x86_64-unknown-linux-musl': ['linux-x64-musl', /ELF 64-bit.*x86-64/],
+  'x86_64-apple-darwin': ['darwin-x64', /Mach-O 64-bit.*x86_64/, 3_930_598],
+  'aarch64-apple-darwin': ['darwin-arm64', /Mach-O 64-bit.*arm64/, 3_230_086],
+  'x86_64-pc-windows-msvc': ['win32-x64-msvc', /PE32\+.*x86-64/, 3_824_015],
+  'x86_64-unknown-linux-gnu': ['linux-x64-gnu', /ELF 64-bit.*x86-64/, 4_310_885],
+  'aarch64-unknown-linux-gnu': ['linux-arm64-gnu', /ELF 64-bit.*(ARM aarch64|AArch64)/, 3_498_394],
+  'x86_64-unknown-linux-musl': ['linux-x64-musl', /ELF 64-bit.*x86-64/, 4_244_089],
 };
 const pkg = require('../package.json');
 const { verifyNoticeBinding } = require('./native-notices.cjs');
@@ -34,8 +36,21 @@ function command(executable, args, cwd) {
   return execFileSync(npmExecPath ? process.execPath : executable, npmExecPath ? [npmExecPath, ...args] : args,
     { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).trim();
 }
+const tarLimit = 64 * 1024 * 1024;
 function tarEntry(tarball, member) {
-  return execFileSync('tar', ['-xOzf', tarball, member], { maxBuffer: 64 * 1024 * 1024 });
+  return execFileSync('tar', ['-xOzf', tarball, member], { maxBuffer: tarLimit });
+}
+function compressTar(input) {
+  return execFileSync('libdeflate-gzip', ['-12', '-c'], { input, maxBuffer: tarLimit });
+}
+// Keep the npm tar stream byte-for-byte, including headers and notices.
+// This runs once on the packaging host, never in the loader or on install.
+function compressNativeTarball(tarball, compress = compressTar) {
+  const tar = gunzipSync(fs.readFileSync(tarball), { maxOutputLength: tarLimit });
+  const gzip = compress(tar);
+  assert.ok(gunzipSync(gzip, { maxOutputLength: tarLimit }).equals(tar), 'native tar stream changed during compression');
+  fs.writeFileSync(tarball, gzip);
+  return gzip.length;
 }
 function verifyWasmTarball(tarball, files) {
   const wasmRoot = path.join(root, 'packages', 'lazy-image-wasm');
@@ -99,7 +114,8 @@ function main() {
   assert.deepEqual(fs.readdirSync(artifacts).sort(), expected, 'missing or unexpected build artifact');
   fs.mkdirSync(output);
   const packages = [];
-  for (const [target, [platform, pattern]] of Object.entries(platforms)) {
+  const oversized = [];
+  for (const [target, [platform, pattern, budget]] of Object.entries(platforms)) {
     const dir = path.join(artifacts, `bindings-${target}`);
     const binaryName = `lazy-image.${platform}.node`;
     assert.deepEqual(fs.readdirSync(dir).sort(), [binaryName, `${binaryName}.json`], `${target}: missing or multiple binary candidates/metadata`);
@@ -123,6 +139,10 @@ function main() {
     }, null, 2)}\n`);
     const [packed] = JSON.parse(command('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', output], platformDir));
     const tarball = path.join(output, packed.filename);
+    assert.ok(Number.isSafeInteger(budget) && budget > 0, `${platform}: invalid native package budget`);
+    const size = compressNativeTarball(tarball);
+    console.log(`${platform}: npm pack ${packed.size}, staged ${size}, v2.0.0 limit ${budget} bytes`);
+    if (size > budget) oversized.push(`${platform} exceeded v2.0.0 by ${size - budget} bytes`);
     assert.equal(sha256(source), createHash('sha256').update(tarEntry(tarball,
       `package/${binaryName}`)).digest('hex'), `${platform}: tarball binary differs from verified artifact`);
     const packedPackage = JSON.parse(tarEntry(tarball, 'package/package.json'));
@@ -135,6 +155,7 @@ function main() {
     packages.push({ name, target, platform, binary: binaryName, binarySha256: sha256(source),
       tarball: packed.filename, tarballSha256: sha256(tarball), inspection, legalFiles: verifyLegalFiles(tarball) });
   }
+  assert.equal(oversized.length, 0, oversized.join('\n'));
   const [packed] = JSON.parse(command('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', output], root));
   const packedMain = JSON.parse(tarEntry(path.join(output, packed.filename), 'package/package.json'));
   assert.equal(packedMain.name, pkg.name);
@@ -156,4 +177,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { inspect, tarEntry, stageWasm, verifyWasmTarball, verifyLegalFiles };
+module.exports = { compressNativeTarball, inspect, tarEntry, stageWasm, verifyWasmTarball, verifyLegalFiles };
