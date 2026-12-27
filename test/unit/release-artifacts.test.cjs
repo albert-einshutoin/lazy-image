@@ -87,7 +87,14 @@ fs.writeFileSync(path.join(packageDir, 'large.node'), payload);
 const archive = path.join(temp, 'large.tgz');
 result = spawnSync('tar', ['-czf', archive, '-C', temp, 'package'], { encoding: 'utf8' });
 assert.equal(result.status, 0);
-const extracted = require('../../scripts/stage-release-artifacts.cjs').tarEntry(archive, 'package/large.node');
+const { compressNativeTarball, tarEntry } = require('../../scripts/stage-release-artifacts.cjs');
+const { gzipSync, gunzipSync } = require('node:zlib');
+const original = fs.readFileSync(archive);
+assert.throws(() => compressNativeTarball(archive, () => gzipSync('different tar')), /tar stream changed/);
+assert.deepEqual(fs.readFileSync(archive), original);
+assert.equal(compressNativeTarball(archive, gzipSync), fs.statSync(archive).size);
+assert.deepEqual(gunzipSync(fs.readFileSync(archive)), gunzipSync(original));
+const extracted = tarEntry(archive, 'package/large.node');
 assert.equal(createHash('sha256').update(extracted).digest('hex'),
   createHash('sha256').update(payload).digest('hex'));
 console.log('release artifact guard verifies binaries larger than the default child-process buffer');

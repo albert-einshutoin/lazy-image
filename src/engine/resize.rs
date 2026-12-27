@@ -317,9 +317,7 @@ pub(crate) fn fast_resize_internal_impl(
         src_pixels.as_mut_slice(),
         pixel_type,
     ) {
-        Ok(src_image) => {
-            resize_with_source_image(src_image, pixel_type, dst_width, dst_height, options)
-        }
+        Ok(src_image) => resize_with_source_image(src_image, dst_width, dst_height, options),
         Err(ImageBufferError::InvalidBufferAlignment) => {
             let aligned_image = copy_pixels_to_aligned_image(
                 src_width,
@@ -328,7 +326,7 @@ pub(crate) fn fast_resize_internal_impl(
                 &src_pixels,
                 required_bytes,
             )?;
-            resize_with_source_image(aligned_image, pixel_type, dst_width, dst_height, options)
+            resize_with_source_image(aligned_image, dst_width, dst_height, options)
         }
         Err(other) => Err(format!("fir source image error: {other:?}")),
     };
@@ -347,27 +345,53 @@ pub(crate) fn fast_resize_internal_impl(
     }
 }
 
-fn resize_with_source_image<'a>(
-    mut src_image: fir::images::Image<'a>,
-    pixel_type: PixelType,
+fn resize_with_source_image(
+    src_image: fir::images::Image<'_>,
     dst_width: u32,
     dst_height: u32,
     options: ResizeOptions,
 ) -> std::result::Result<DynamicImage, String> {
-    let mut dst_image = fir::images::Image::new(dst_width, dst_height, pixel_type);
+    // The engine normalizes inputs to RGB8 or RGBA8. FIR's dynamic dispatch
+    // would link resize and alpha kernels for all its other pixel types too.
+    match src_image.pixel_type() {
+        PixelType::U8x3 => {
+            let pixels =
+                resize_typed::<fir::pixels::U8x3>(src_image, dst_width, dst_height, options)?;
+            let rgb = RgbImage::from_raw(dst_width, dst_height, pixels)
+                .ok_or("failed to create rgb image from resized data")?;
+            Ok(DynamicImage::ImageRgb8(rgb))
+        }
+        PixelType::U8x4 => {
+            let pixels =
+                resize_typed::<fir::pixels::U8x4>(src_image, dst_width, dst_height, options)?;
+            let rgba = RgbaImage::from_raw(dst_width, dst_height, pixels)
+                .ok_or("failed to create rgba image from resized data")?;
+            Ok(DynamicImage::ImageRgba8(rgba))
+        }
+        _ => Err("unsupported pixel type for resize".to_string()),
+    }
+}
 
-    // Optimization: Skip premultiply/unpremultiply for fully opaque images
-    // Check if all alpha values are 255 (fully opaque)
-    // Only checks large images (≥1MP) where the benefit outweighs the scan cost
-    let src_width = src_image.width();
-    let src_height = src_image.height();
+fn resize_typed<P: fir::PixelTrait>(
+    mut src: fir::images::Image<'_>,
+    dst_width: u32,
+    dst_height: u32,
+    options: ResizeOptions,
+) -> std::result::Result<Vec<u8>, String> {
+    let pixel_type = src.pixel_type();
+    let mut dst = fir::images::Image::new(dst_width, dst_height, pixel_type);
     let needs_premultiply = requires_premultiply(pixel_type)
-        && !is_fully_opaque(&src_image, pixel_type, src_width, src_height);
-
+        && !is_fully_opaque(&src, pixel_type, src.width(), src.height());
+    let mut src_image = src
+        .typed_image_mut::<P>()
+        .ok_or("invalid FIR source pixel type")?;
+    let mut dst_image = dst
+        .typed_image_mut::<P>()
+        .ok_or("invalid FIR destination pixel type")?;
     let mul_div = MulDiv::default();
     if needs_premultiply {
         mul_div
-            .multiply_alpha_inplace(&mut src_image)
+            .multiply_alpha_inplace_typed(&mut src_image)
             .map_err(|e| format!("failed to premultiply alpha: {e}"))?;
     }
 
@@ -382,30 +406,16 @@ fn resize_with_source_image<'a>(
     RESIZER.with(|resizer| {
         resizer
             .borrow_mut()
-            .resize(&src_image, &mut dst_image, &options)
+            .resize_typed(&src_image, &mut dst_image, &options)
             .map_err(|e| format!("fir resize error: {e:?}"))
     })?;
 
     if needs_premultiply {
         mul_div
-            .divide_alpha_inplace(&mut dst_image)
+            .divide_alpha_inplace_typed(&mut dst_image)
             .map_err(|e| format!("failed to unpremultiply alpha: {e}"))?;
     }
-
-    let dst_pixels = dst_image.into_vec();
-    match pixel_type {
-        PixelType::U8x3 => {
-            let rgb_image = RgbImage::from_raw(dst_width, dst_height, dst_pixels)
-                .ok_or("failed to create rgb image from resized data")?;
-            Ok(DynamicImage::ImageRgb8(rgb_image))
-        }
-        PixelType::U8x4 => {
-            let rgba_image = RgbaImage::from_raw(dst_width, dst_height, dst_pixels)
-                .ok_or("failed to create rgba image from resized data")?;
-            Ok(DynamicImage::ImageRgba8(rgba_image))
-        }
-        _ => Err("unsupported pixel type after resize".to_string()),
-    }
+    Ok(dst.into_vec())
 }
 
 #[cfg(test)]
@@ -630,14 +640,8 @@ mod tests {
                     }
                 }
 
-                let resized = resize_with_source_image(
-                    src,
-                    pixel_type,
-                    dst_w,
-                    dst_h,
-                    default_resize_options(),
-                )
-                .expect("FIR primary path should resize without fallback");
+                let resized = resize_with_source_image(src, dst_w, dst_h, default_resize_options())
+                    .expect("FIR primary path should resize without fallback");
                 assert_eq!(resized.dimensions(), (dst_w, dst_h));
             }
         }

@@ -720,6 +720,8 @@ jobs:
         with:
           pattern: bindings-*
           path: artifacts
+      - name: Install native tarball compressor
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdeflate-tools
       - name: Verify binary identity and pack release candidate
         run: node scripts/stage-release-artifacts.cjs artifacts candidate
       - name: Upload exact release candidate

@@ -48,6 +48,13 @@ project MIT license; main/native notices and license-manifest contents are
 byte-checked. `npm run licenses:generate` updates the notices after a dependency
 change; `npm run licenses:check` verifies the source/lock/license graph.
 
+On the Ubuntu staging host, install `libdeflate-tools` for `libdeflate-gzip`.
+Staging recompresses only the six native `npm pack` archives at level 12,
+compares the complete uncompressed tar streams, and rejects any archive larger
+than its published 2.0.0 `.tgz` (byte limits in `scripts/stage-release-artifacts.cjs`).
+Use the staged archives for smoke tests and publication. No compressor is
+required to build the addon or install the packages.
+
 ### npm Trusted Publishing (GitHub Actions OIDC)
 
 After candidate validation and close to the approved tag push, the npm maintainer
