@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-28
+
+### Fixed
+- Improve the balance of image quality and file size for JPEG, WebP and AVIF at the requested quality. Native AVIF encoding now uses libaom and preserves saturated colors in small illustrations. Encoded bytes can differ from 2.0.0 (#953, #954).
+- Validate compact AVIF output, including alpha and color information, before the compiler accepts it (#953).
+- Reduce native package sizes on all six platforms, especially Windows, by removing redundant encoder data and unused resize kernels. Release packaging now checks each archive against its published 2.0.0 size (#955).
+
 ## [2.0.0]
 
 ### Added

@@ -11,11 +11,11 @@
   "inputs": [
     {
       "path": "Cargo.lock",
-      "sha256": "1b6ebafc9d63d005b6605bed3b65d8f631c1f4e100a1d8edabe5d5299f0256ea"
+      "sha256": "1ee928d627679515034244b73aa002c8adf58ef4b0e64dfc54220505cf2ac14d"
     },
     {
       "path": "Cargo.toml",
-      "sha256": "5c178b967ec12a93017b9fea310837548db780c58d9e05a6f78bc1c9cdc16a92"
+      "sha256": "e5f237333e8f2890a3b7f8d9d8b73b7e8f546d964156dccd092528e2a9690fb0"
     },
     {
       "path": "vendor/libavif-sys/Cargo.toml",

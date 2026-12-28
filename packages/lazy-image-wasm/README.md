@@ -109,13 +109,13 @@ The codec loader resolves Wasm with `new URL(..., import.meta.url)`; the tested
 esbuild ESM bundle emits those URLs relative to `worker.js`.
 
 ```bash
-npm install @alberteinshutoin/lazy-image-wasm@2.0.0
+npm install @alberteinshutoin/lazy-image-wasm@2.0.1
 npm install --save-dev esbuild@0.25.10
 ./node_modules/.bin/esbuild worker.mjs --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/worker.js
 find node_modules/@jsquash/{jpeg,png,resize} node_modules/@alberteinshutoin/lazy-image-wasm/vendor/webp -name '*.wasm' -exec cp {} dist/ \;
 ```
 
-The version-pinned command requires 2.0.0 to be available in the registry.
+The version-pinned command requires 2.0.1 to be available in the registry.
 During release preparation, use the packed workspace candidate tarball; candidate
 verification does not establish npm publication.
 2.0.0 replaces the removed `@jsquash/webp` dependency with patched vendored
