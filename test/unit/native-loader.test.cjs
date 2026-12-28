@@ -37,7 +37,7 @@ try {
   }
   const local = path.join(consumer, `lazy-image.${platform}.node`);
   fs.writeFileSync(local, 'not a native module');
-  for (const metadata of [null, { version: '1.5.0', sha256: 'invalid' }, { version: '2.0.0', sha256: 'invalid' }]) {
+  for (const metadata of [null, { version: '1.5.0', sha256: 'invalid' }, { version: require('../../package.json').version, sha256: 'invalid' }]) {
     if (metadata) fs.writeFileSync(`${local}.json`, JSON.stringify(metadata));
     const result = run();
     assert.notEqual(result.status, 0);

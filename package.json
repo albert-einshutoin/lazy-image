@@ -1,6 +1,6 @@
 {
   "name": "@alberteinshutoin/lazy-image",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Node.js image compiler for upload and build pipelines. Verify responsive images, byte budgets and metadata with Image Firewall and a local manifest.",
   "main": "index.js",
   "bin": {
@@ -129,12 +129,12 @@
     ]
   },
   "optionalDependencies": {
-    "@alberteinshutoin/lazy-image-darwin-arm64": "2.0.0",
-    "@alberteinshutoin/lazy-image-darwin-x64": "2.0.0",
-    "@alberteinshutoin/lazy-image-linux-x64-gnu": "2.0.0",
-    "@alberteinshutoin/lazy-image-linux-x64-musl": "2.0.0",
-    "@alberteinshutoin/lazy-image-linux-arm64-gnu": "2.0.0",
-    "@alberteinshutoin/lazy-image-win32-x64-msvc": "2.0.0"
+    "@alberteinshutoin/lazy-image-darwin-arm64": "2.0.1",
+    "@alberteinshutoin/lazy-image-darwin-x64": "2.0.1",
+    "@alberteinshutoin/lazy-image-linux-x64-gnu": "2.0.1",
+    "@alberteinshutoin/lazy-image-linux-x64-musl": "2.0.1",
+    "@alberteinshutoin/lazy-image-linux-arm64-gnu": "2.0.1",
+    "@alberteinshutoin/lazy-image-win32-x64-msvc": "2.0.1"
   },
   "engines": {
     "node": ">= 22"
