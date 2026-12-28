@@ -42,7 +42,9 @@ function readPackedFiles(directory) {
     compilerOptions: { typeRoots: [path.join(root, 'node_modules/@types')] },
     include: [fixture],
   }));
-  execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '--project', config], { stdio: 'inherit' });
+  const tsPackage = require.resolve('typescript/package.json');
+  const tsc = path.resolve(path.dirname(tsPackage), require(tsPackage).bin.tsc);
+  execFileSync(process.execPath, [tsc, '--project', config], { stdio: 'inherit' });
   return new Set(summary.files.map((entry) => entry.path));
 }
 
