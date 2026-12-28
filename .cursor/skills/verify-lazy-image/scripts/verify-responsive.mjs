@@ -6,7 +6,7 @@ import path from 'node:path';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { check, expectErrorCode, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 
-const { ImageEngine, compileImage, inspect, inspectFile } = loadLazyImage();
+const { ImageEngine, compileImage, planImage, inspect, inspectFile } = loadLazyImage();
 const out = outputDir('responsive-images');
 const input = fixture('test_100KB_1057x1057.jpg');
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -67,6 +67,45 @@ await check('compileImage writes the artifacts, placeholder and manifest it repo
   assert.deepEqual(onDisk, manifest, 'manifest.json on disk differs from the returned manifest');
   assert.equal(sha256(path.join(dir, manifest.placeholder.path)), manifest.placeholder.sha256);
   assert.deepEqual([manifest.metadata.exif, manifest.metadata.gps], ['stripped', 'stripped']);
+});
+
+await check('planImage previews normalized widths, omittedWidths and 64-hex cacheKey, and rejects outputDir with E400', async () => {
+  const compiled = JSON.parse(readFileSync(path.join(out, 'compiled', 'manifest.json'), 'utf8'));
+  const plan = await planImage({ inputPath: input, policy: { widths: [320, 640, 2000], formats: ['webp'], placeholder: true } });
+  assert.deepEqual(plan.policy.widths, [320, 640]);
+  assert.deepEqual(plan.omittedWidths, [2000]);
+  assert.equal(typeof plan.cacheKey, 'string');
+  assert.match(plan.cacheKey, /^[a-f0-9]{64}$/, `invalid plan cacheKey: ${plan.cacheKey}`);
+  assert.equal(plan.cacheKey, compiled.cacheKey);
+  await expectErrorCode(() => planImage({ inputPath: input, policy: {}, outputDir: path.join(out, 'forbidden') }), 'E400', 'UserError');
+});
+
+await check('compileImage enforces budget minQuality..maxQuality bounds and rejects budgets only met below minQuality with E300', async () => {
+  const compileBudget = async (name, budget) => {
+    const dir = path.join(out, name);
+    rmSync(dir, { recursive: true, force: true });
+    return compileImage({ inputPath: input, outputDir: dir, policy: { widths: [64], formats: ['webp'], placeholder: false, budgets: [budget] } });
+  };
+  const [q30] = (await compileBudget('probe-q30', { width: 64, format: 'webp', maxBytes: 100_000, minQuality: 30, maxQuality: 30 })).artifacts;
+  const [q50] = (await compileBudget('probe-q50', { width: 64, format: 'webp', maxBytes: 100_000, minQuality: 50, maxQuality: 50 })).artifacts;
+  const [q70] = (await compileBudget('probe-q70', { width: 64, format: 'webp', maxBytes: 100_000, minQuality: 70, maxQuality: 70 })).artifacts;
+  assert.ok(q30.bytes < q50.bytes && q50.bytes < q70.bytes, `expected 64px WebP bytes q30 < q50 < q70, got ${q30.bytes}, ${q50.bytes}, ${q70.bytes}`);
+
+  const feasibleBudget = { width: 64, format: 'webp', maxBytes: q50.bytes, minQuality: 50, maxQuality: 70 };
+  const feasible = await compileBudget('compiled-budget', feasibleBudget);
+  const [selected] = feasible.artifacts;
+  assert.ok(selected.quality >= 50 && selected.quality < 70, `quality ${selected.quality} did not step down below 70 into 50..69`);
+  assert.ok(selected.bytes <= q50.bytes, `bytes ${selected.bytes} exceeded ${q50.bytes}`);
+  assert.deepEqual(feasible.policy.budgets, [feasibleBudget]);
+
+  // q30.bytes is achievable at quality 30..49, but impossible in 50..70:
+  // if minQuality is ignored (defaulting to 30), this wrongly succeeds instead of throwing E300.
+  const floorDir = path.join(out, 'compiled-below-floor');
+  rmSync(floorDir, { recursive: true, force: true });
+  const floorPolicy = { widths: [64], formats: ['webp'], placeholder: false, budgets: [{ width: 64, format: 'webp', maxBytes: q30.bytes, minQuality: 50, maxQuality: 70 }] };
+  await expectErrorCode(() => compileImage({ inputPath: input, outputDir: floorDir, policy: floorPolicy }), 'E300', 'CodecError');
+  assert.ok(!existsSync(floorDir), 'output directory was created');
+  return `64px WebP q30=${q30.bytes}B, q50=${q50.bytes}B, q70=${q70.bytes}B; ${q30.bytes}B budget with 50..70 rejected with E300`;
 });
 
 await check('compileImage with widths [] fails with E400 and publishes nothing', async () => {

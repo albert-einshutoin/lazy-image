@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { check, expectErrorCode, fixture, loadLazyImage, outputDir, summary } from './lib/harness.mjs';
 
-const { ImageEngine, inspect, inspectFile } = loadLazyImage();
+const { ImageEngine, inspect, inspectFile, inspectFileAsync } = loadLazyImage();
 const out = outputDir('inspection');
 const jpeg = fixture('test_100KB_1057x1057.jpg');
 const png = fixture('test_100KB_1188x1188.png');
@@ -21,6 +21,50 @@ await check('inspectFile reads JPEG and PNG dimensions and format', async () => 
 
 await check('inspect(buffer) returns the same result as inspectFile(path)', async () => {
   assert.deepEqual(inspect(readFileSync(jpeg)), inspectFile(jpeg));
+});
+
+await check('inspectFileAsync returns a Promise (even across process.chdir), rejects bad files, and throws E400 sync on blank path', async () => {
+  const p1 = inspectFileAsync(jpeg);
+  assert.ok(p1 instanceof Promise, 'inspectFileAsync must return a Promise');
+  assert.deepEqual(await p1, inspectFile(jpeg));
+  const p2 = inspectFileAsync(fixture('test_with_exif.jpg'));
+  assert.ok(p2 instanceof Promise, 'inspectFileAsync(exif) must return a Promise');
+  assert.deepEqual(await p2, inspectFile(fixture('test_with_exif.jpg')));
+
+  const origCwd = process.cwd();
+  let pending;
+  try {
+    process.chdir(path.dirname(jpeg));
+    pending = inspectFileAsync(path.basename(jpeg));
+    assert.ok(pending instanceof Promise, 'inspectFileAsync(relative) must return a Promise');
+    process.chdir(out);
+  } finally {
+    process.chdir(origCwd);
+  }
+  assert.deepEqual(await pending, inspectFile(jpeg));
+
+  let missingPromise;
+  try {
+    missingPromise = inspectFileAsync(path.join(out, 'does-not-exist.jpg'));
+  } catch (syncErr) {
+    assert.fail(`inspectFileAsync threw synchronously on missing path: ${syncErr.message}`);
+  }
+  assert.ok(missingPromise instanceof Promise, 'inspectFileAsync(missing) must return a Promise');
+  await expectErrorCode(() => missingPromise, 'E101', 'ResourceLimit');
+
+  let avifPromise;
+  try {
+    avifPromise = inspectFileAsync(fixture('test_95KB.avif'));
+  } catch (syncErr) {
+    assert.fail(`inspectFileAsync threw synchronously on AVIF path: ${syncErr.message}`);
+  }
+  assert.ok(avifPromise instanceof Promise, 'inspectFileAsync(avif) must return a Promise');
+  await expectErrorCode(() => avifPromise, 'E111', 'CodecError');
+
+  let emptyThrewSync = false;
+  const callBlank = () => { try { inspectFileAsync(' '); } catch (err) { emptyThrewSync = true; throw err; } };
+  await expectErrorCode(callBlank, 'E400', 'UserError');
+  assert.ok(emptyThrewSync, 'inspectFileAsync(" ") must throw E400 synchronously before returning a Promise');
 });
 
 await check('inspect and inspectFile read size from the header alone (first 4 KiB of a 5000x5000 JPEG)', async () => {

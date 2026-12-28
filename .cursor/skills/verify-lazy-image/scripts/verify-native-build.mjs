@@ -59,7 +59,7 @@ await check('platform .node binary is a native library and its .json sha256/vers
 await check('addon loads and exposes the public API', async () => {
   requireBuild();
   const li = loadLazyImage();
-  for (const name of ['ImageEngine', 'inspect', 'inspectFile', 'compileImage', 'getErrorCategory']) {
+  for (const name of ['ImageEngine', 'inspect', 'inspectFile', 'inspectFileAsync', 'planImage', 'compileImage', 'getErrorCategory']) {
     assert.equal(typeof li[name], 'function', name);
   }
   assert.equal(li.ErrorCategory.ResourceLimit, 2);
