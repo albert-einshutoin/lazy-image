@@ -175,6 +175,30 @@ jobs:
             lazy-image.${{ matrix.settings.platform }}.node.json
           if-no-files-found: error
 
+      # Measure each binding on its own runner. A queue failure on one
+      # architecture must not discard the other platforms' measurements.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: github.event_name == 'workflow_dispatch' && inputs.compare_published
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: Compare this binding with published packages
+        if: github.event_name == 'workflow_dispatch' && inputs.compare_published
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.settings.platform }}
+        run: |
+          # Use the npm entry points from the checkout, including on Windows.
+          git restore --source=HEAD --worktree -- index.js index.d.ts
+          npm ci --ignore-scripts --no-audit --no-fund
+          bash scripts/bench/published.sh "$PLATFORM"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.compare_published
+        with:
+          name: published-${{ matrix.settings.platform }}-${{ github.run_attempt }}
+          path: artifacts/benchmark/published/
+          if-no-files-found: error
+
   build-musl:
     if: github.event.pull_request.draft != true
     name: Build - x86_64-unknown-linux-musl (Alpine)
@@ -241,52 +265,16 @@ jobs:
             lazy-image.linux-x64-musl.node.json
           if-no-files-found: error
 
-  compare-published:
-    needs: [build, build-musl]
-    if: github.event_name == 'workflow_dispatch' && inputs.compare_published
-    name: Published comparison ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { platform: darwin-arm64, target: aarch64-apple-darwin, runner: macos-latest }
-          - { platform: darwin-x64, target: x86_64-apple-darwin, runner: macos-15-intel }
-          - { platform: linux-x64-gnu, target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04 }
-          - { platform: linux-arm64-gnu, target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm }
-          - { platform: linux-x64-musl, target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
-          - { platform: win32-x64-msvc, target: x86_64-pc-windows-msvc, runner: windows-2022 }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        if: matrix.platform != 'linux-x64-musl'
-        with:
-          node-version: 24.22.1
-          package-manager-cache: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: bindings-${{ matrix.target }}
-      - name: Compare this build with packages from npm
-        shell: bash
-        env:
-          PLATFORM: ${{ matrix.platform }}
+      - name: Compare the musl binding with published packages
+        if: github.event_name == 'workflow_dispatch' && inputs.compare_published
         run: |
-          set -eo pipefail
-          if [ "$PLATFORM" = linux-x64-musl ]; then
-            docker run --rm --platform linux/amd64 -v "$GITHUB_WORKSPACE:/work" -w /work \
-              -e GITHUB_SHA -e PLATFORM node:24.22.1-alpine \
-              sh -ec 'npm ci --ignore-scripts --no-audit --no-fund; sh scripts/bench/published.sh "$PLATFORM"'
-          else
-            npm ci --ignore-scripts --no-audit --no-fund
-            bash scripts/bench/published.sh "$PLATFORM"
-          fi
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        if: always()
+          docker run --rm --platform linux/amd64 -v "$GITHUB_WORKSPACE:/work" -w /work \
+            -e GITHUB_SHA node:24.22.1-alpine \
+            sh -ec 'npm ci --ignore-scripts --no-audit --no-fund; sh scripts/bench/published.sh linux-x64-musl'
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.compare_published
         with:
-          name: published-${{ matrix.platform }}-${{ github.run_attempt }}
+          name: published-linux-x64-musl-${{ github.run_attempt }}
           path: artifacts/benchmark/published/
           if-no-files-found: error
 
