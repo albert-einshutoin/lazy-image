@@ -12,9 +12,14 @@ The native encoders map quality values from 1 to 100 to format-specific settings
   Colorful texture (over 12.5% edges and mean channel spread above 85)
   uses coarser chroma steps and the default progressive
   scan order without searching alternatives. An edge is a change greater
-  than 8 in any channel between horizontally adjacent pixels.
+  than 8 in any channel between horizontally adjacent pixels. Fixed scans
+  are also used for muted edges (over 2% through 12.5% edges and mean
+  channel spread below 25.5).
 - For larger images with sampled mean channel spread above 128, the default
-  preserves low-frequency luma with a PSNR-HVS table. With spread above 85
+  uses PSNR-HVS for luma when at least half the sampled adjacent pairs
+  differ by at most one level in every channel. More textured images use
+  Watson–Taylor–Borthwick. A single grayscale component uses its own
+  Watson–Taylor–Borthwick scaling. With color spread above 85
   through 128 it uses smoothing 1 below quality 90. Otherwise smoothing is 0.
 - Fast mode uses 90+ → 0, 70-89 → 5, 60-69 → 10, 1-59 → 18.
 
@@ -25,11 +30,16 @@ The native encoders map quality values from 1 to 100 to format-specific settings
 
 ## AVIF (libaom via libavif)
 - Qualities 1–99 start at speed 4. Quality 100 uses speed 6.
-- For 4:2:0 previews up to 512 pixels per side, one worker handles the
-  image. Flat saturated fills use speed 6 without directional intra search.
-  Other previews with sampled mean channel spread above 128 use speed 4
-  without rectangular partitions or angle deltas. Remaining previews use
-  speed 6 without filter intra or flipped identity transforms.
+- Lossy 4:4:4 thumbnails use one worker. When all adjacent channels
+  differ by at most two levels, the minimum partition is 32 pixels and
+  solid colors use speed 5. Other thumbnails disable filter intra and
+  flipped identity transforms. In the default native npm build, libaom
+  may terminate at an unsplit block when distortion is low.
+- For 4:2:0 previews up to 512 pixels per side, flat saturated fills use
+  speed 6 without directional intra search. Other previews with sampled
+  mean channel spread above 128 retain speed 4 and the normal thread
+  limit. Remaining previews use speed 6 without filter intra or flipped
+  identity transforms. Both speed 6 preview paths use one worker.
 - Use 4:4:4 for quality 100 and for images up to 256 pixels on both axes.
   Other encodes use 4:2:0. RGB conversion can still introduce rounding.
 - For 4:2:0 graphics with large saturated fills, libaom's color-plane variance
@@ -46,6 +56,8 @@ Reductions by a factor of at least four on both axes use
 Catmull-Rom in the native fast resize path. Smaller reductions keep Lanczos3. Fused crops
 use the scale before cropping. Grayscale converts sRGB channels to linear light, computes
 relative luminance, and encodes it back to an 8-bit sRGB gray plane.
+For a large inside reduction of opaque RGB8 or RGBA8 followed by grayscale,
+the engine resamples the luminance plane. See [processing order](ARCHITECTURE.md#still-image-processing).
 
 ## Choosing quality
 

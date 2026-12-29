@@ -195,6 +195,7 @@ pub(crate) fn fast_resize_owned_impl(
     // Select pixel layout without forcing RGBA when not needed
     // Use into_raw() to avoid clone() - ownership transfer instead of copying
     let (pixel_type, src_pixels): (PixelType, Vec<u8>) = match img {
+        DynamicImage::ImageLuma8(gray) => (PixelType::U8, gray.into_raw()),
         DynamicImage::ImageRgb8(rgb) => {
             // Zero-copy: directly take ownership of the pixel buffer
             (PixelType::U8x3, rgb.into_raw())
@@ -360,9 +361,16 @@ fn resize_with_source_image(
     dst_height: u32,
     options: ResizeOptions,
 ) -> std::result::Result<DynamicImage, String> {
-    // The engine normalizes inputs to RGB8 or RGBA8. FIR's dynamic dispatch
+    // The engine uses Luma8, RGB8 and RGBA8. FIR's dynamic dispatch
     // would link resize and alpha kernels for all its other pixel types too.
     match src_image.pixel_type() {
+        PixelType::U8 => {
+            let pixels =
+                resize_typed::<fir::pixels::U8>(src_image, dst_width, dst_height, options)?;
+            image::GrayImage::from_raw(dst_width, dst_height, pixels)
+                .map(DynamicImage::ImageLuma8)
+                .ok_or_else(|| "failed to create grayscale image from resized data".to_owned())
+        }
         PixelType::U8x3 => {
             let pixels =
                 resize_typed::<fir::pixels::U8x3>(src_image, dst_width, dst_height, options)?;

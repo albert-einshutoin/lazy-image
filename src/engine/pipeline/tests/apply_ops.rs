@@ -587,3 +587,71 @@ fn test_empty_operations() {
     let result = apply_ops(Cow::Owned(img), &ops).unwrap();
     assert_eq!(result.dimensions(), (100, 100));
 }
+
+#[test]
+fn opaque_reduction_resamples_luma_across_rotations_only() {
+    let rgb = RgbImage::from_fn(80, 40, |x, _| {
+        if x % 2 == 0 {
+            image::Rgb([255, 0, 0])
+        } else {
+            image::Rgb([0, 255, 0])
+        }
+    });
+    let resize = Operation::Resize {
+        width: Some(20),
+        height: None,
+        fit: ResizeFit::Inside,
+    };
+    let ops = [
+        resize,
+        Operation::Rotate(RotationAngle::Cw90),
+        Operation::Grayscale,
+    ];
+    let input = DynamicImage::ImageRgb8(rgb);
+    let init = ColorState::from_dynamic_image(&input, IccState::Absent);
+    let output = apply_ops_tracked(Cow::Borrowed(&input), &ops, init).unwrap();
+    assert_eq!(output.state.color_space, ColorSpace::Luma);
+    let plane = output.image.as_luma8().unwrap();
+    assert_eq!(plane.dimensions(), (10, 20));
+    assert!((172..=175).contains(&plane.get_pixel(5, 10)[0]));
+
+    let rgba = DynamicImage::ImageRgba8(RgbaImage::from_fn(80, 40, |x, _| {
+        if x % 2 == 0 {
+            image::Rgba([255, 0, 0, 0])
+        } else {
+            image::Rgba([0, 255, 0, 255])
+        }
+    }));
+    let out = apply_ops(Cow::Borrowed(&rgba), &ops).unwrap();
+    assert_eq!(out.as_luma8().unwrap().get_pixel(5, 10)[0], 220);
+    let opaque = DynamicImage::ImageRgba8(input.to_rgba8());
+    for src in [&input, &opaque] {
+        for identity in [
+            Operation::Brightness { value: 0 },
+            Operation::Contrast { value: 0 },
+            Operation::Grayscale,
+        ] {
+            let variant = [
+                ops[0].clone(),
+                identity,
+                ops[1].clone(),
+                Operation::Grayscale,
+                Operation::FlipH,
+                Operation::FlipH,
+            ];
+            assert_eq!(
+                apply_ops(Cow::Borrowed(src), &variant).unwrap(),
+                output.image
+            );
+        }
+    }
+    let separated = apply_ops(Cow::Borrowed(&input), &ops[..1]).unwrap();
+    let color_ops = [Operation::Brightness { value: 12 }, Operation::Grayscale];
+    let expected = apply_ops(separated, &color_ops).unwrap();
+    let actual = apply_ops(
+        Cow::Borrowed(&input),
+        &[ops[0].clone(), color_ops[0].clone(), Operation::Grayscale],
+    )
+    .unwrap();
+    assert_eq!(actual, expected);
+}

@@ -31,11 +31,10 @@ use tracing::debug;
 
 /// Compute relative luminance in linear light before reapplying the sRGB
 /// transfer function. Weighting encoded bytes directly darkens saturated colors.
-fn srgb_luma(img: &DynamicImage) -> image::GrayImage {
-    use image::{GenericImageView, Luma};
+fn luma_tables() -> &'static ([f32; 256], [u8; 4096]) {
     use std::sync::OnceLock;
     static TABLES: OnceLock<([f32; 256], [u8; 4096])> = OnceLock::new();
-    let (linear, srgb) = TABLES.get_or_init(|| {
+    TABLES.get_or_init(|| {
         let linear = std::array::from_fn(|i| {
             let v = i as f32 / 255.0;
             if v <= 0.04045 {
@@ -44,23 +43,88 @@ fn srgb_luma(img: &DynamicImage) -> image::GrayImage {
                 ((v + 0.055) / 1.055).powf(2.4)
             }
         });
-        let srgb = std::array::from_fn(|i| {
-            let v = i as f32 / 4095.0;
-            let encoded = if v <= 0.0031308 {
-                12.92 * v
-            } else {
-                1.055 * v.powf(1.0 / 2.4) - 0.055
-            };
-            (255.0 * encoded).round() as u8
-        });
+        let srgb = std::array::from_fn(|i| encode_srgb(i as f32 / 4095.0));
         (linear, srgb)
-    });
+    })
+}
+
+fn srgb_luma(img: &DynamicImage) -> image::GrayImage {
+    use image::{GenericImageView, Luma};
+    let (linear, srgb) = luma_tables();
     image::GrayImage::from_fn(img.width(), img.height(), |x, y| {
         let [r, g, b, _] = img.get_pixel(x, y).0;
         let y =
             0.2126 * linear[r as usize] + 0.7152 * linear[g as usize] + 0.0722 * linear[b as usize];
         Luma([srgb[(4095.0 * y + 0.5) as usize]])
     })
+}
+
+// For a large opaque reduction, filter a single plane of source luminances.
+// Averaging saturated RGB first would darken mixed hues. Interpolate between
+// 8-bit sRGB endpoints before rounding, keeping fractional linear levels.
+fn reduction_luma(img: &DynamicImage, channels: usize) -> DynamicImage {
+    use rayon::prelude::*;
+    let (linear, _) = luma_tables();
+    let gamma: [u8; 256] = std::array::from_fn(|i| encode_srgb(i as f32 / 255.0));
+    let mut gray = image::GrayImage::new(img.width(), img.height());
+    gray.par_chunks_mut(65536)
+        .zip(img.as_bytes().par_chunks(65536 * channels))
+        .for_each(|(out, src)| {
+            for (pixel, color) in out.iter_mut().zip(src.chunks_exact(channels)) {
+                let (r, g, b) = (color[0], color[1], color[2]);
+                if r == g && g == b {
+                    *pixel = r;
+                    continue;
+                }
+                let y = (0.2126 * linear[r as usize]
+                    + 0.7152 * linear[g as usize]
+                    + 0.0722 * linear[b as usize])
+                    * 255.0;
+                let i = y as usize;
+                let lo = gamma[i];
+                let hi = gamma[(i + 1).min(255)];
+                *pixel = (lo as f32 + (hi - lo) as f32 * (y - i as f32) + 0.5) as u8;
+            }
+        });
+    DynamicImage::ImageLuma8(gray)
+}
+
+// Look only as far as the next color operation. Pixel permutations and
+// identity adjustments do not change the colors to be averaged. Keep alpha
+// until after resampling if even one pixel needs premultiplication.
+fn reduce_in_luma(img: DynamicImage, ops: &[Operation], w: u32, h: u32) -> DynamicImage {
+    if w > img.width() / 4 || h > img.height() / 4 {
+        return img;
+    }
+    let next = ops.iter().find(|op| {
+        !matches!(
+            op,
+            Operation::Rotate(_)
+                | Operation::FlipH
+                | Operation::FlipV
+                | Operation::Brightness { value: 0 }
+                | Operation::Contrast { value: 0 }
+        )
+    });
+    if !matches!(next, Some(Operation::Grayscale)) {
+        return img;
+    }
+    match &img {
+        DynamicImage::ImageRgb8(_) => reduction_luma(&img, 3),
+        DynamicImage::ImageRgba8(rgba) if rgba.pixels().all(|p| p[3] == 255) => {
+            reduction_luma(&img, 4)
+        }
+        _ => img,
+    }
+}
+
+fn encode_srgb(v: f32) -> u8 {
+    let encoded = if v <= 0.0031308 {
+        12.92 * v
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
+    (255.0 * encoded).round() as u8
 }
 
 /// Apply all queued operations using Copy-on-Write semantics
@@ -121,8 +185,7 @@ pub fn apply_ops_tracked<'a>(
     );
     let mut img = img.into_owned();
     let mut state = initial_state;
-
-    for op in &optimized_ops {
+    for (i, op) in optimized_ops.iter().enumerate() {
         state = update_color_state(state, op);
         img = match op {
             Operation::Resize { width, height, fit } => match (fit, width, height) {
@@ -179,8 +242,11 @@ pub fn apply_ops_tracked<'a>(
                     if (w, h) == (img.width(), img.height()) {
                         img
                     } else {
+                        let img = reduce_in_luma(img, &optimized_ops[i + 1..], w, h);
                         let src_image = match img {
-                            DynamicImage::ImageRgb8(_) | DynamicImage::ImageRgba8(_) => img,
+                            DynamicImage::ImageLuma8(_)
+                            | DynamicImage::ImageRgb8(_)
+                            | DynamicImage::ImageRgba8(_) => img,
                             _ => {
                                 log_copy(
                                     "to_rgba8 (normalize before resize/extract)",
@@ -325,6 +391,7 @@ pub fn apply_ops_tracked<'a>(
 
             Operation::FlipH => img.fliph(),
             Operation::FlipV => img.flipv(),
+            Operation::Grayscale if img.as_luma8().is_some() => img,
             Operation::Grayscale => DynamicImage::ImageLuma8(srgb_luma(&img)),
 
             Operation::Brightness { value } => img.brighten(*value),

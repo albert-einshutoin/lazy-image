@@ -5,8 +5,14 @@
 1. **mozjpeg** — Normal mode uses optimized Huffman tables. Images up to 32×32 use a single sequential scan to reduce overhead. Larger images use progressive scans.
 2. **libwebp** — Method 4 (balanced), single-pass encoding (v0.8.1+ optimized for speed)
 3. **libavif** — A single still color payload can use a compact header when the AV1 stream already signals the same color information. Images with ICC profiles, separate alpha, transforms or light-level metadata retain the full header.
-4. **Chroma subsampling** — JPEG uses 4:2:0. AVIF uses libaom with 4:4:4 at quality 100 or when both dimensions are at most 256 pixels, preserving detail at color boundaries. Larger lossy images use 4:2:0. RGB conversion can still introduce rounding.
+4. **Chroma subsampling** — Color JPEG uses 4:2:0. In normal mode, 8-bit grayscale input without an ICC profile uses one JPEG component. AVIF uses libaom with 4:4:4 at quality 100 or when both dimensions are at most 256 pixels, preserving detail at color boundaries. Larger lossy images use 4:2:0. RGB conversion can still introduce rounding.
 5. **Adaptive preprocessing** — JPEG: compression optimization; WebP (v0.8.1+): speed optimization
+
+### Still-image processing
+
+When an inside resize reduces both dimensions by at least 4× and the next color operation is grayscale, the engine computes source luminance before resampling a single plane. Rotations, flips and zero brightness or contrast adjustments may intervene. This applies to opaque RGB8 and RGBA8 inputs and changes pixel values, particularly along saturated edges. If any pixel is translucent, the engine keeps alpha through the resize.
+
+Native npm builds with the repository toolchain require CMake 3.19 or newer for deferred target configuration. The toolchain generates the AV1 partition search unit in the build directory from the pinned libaom source. For lossy 4:4:4 stills it can end the search at a valid unsplit block when distortion is low. Review the source hash, search conditions and measured output when updating libaom. Direct Cargo builds and builds overriding the toolchain do not install this optimization.
 
 ## Memory Management (V8-heap bypass + Copy-on-Write)
 

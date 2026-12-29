@@ -169,21 +169,27 @@ pub fn encode_jpeg_with_settings(
         use std::borrow::Cow;
         let quality = validate_lossy_quality(quality)?;
 
-        // Zero-copy optimization: avoid conversion if already RGB8
-        let rgb: Cow<'_, image::RgbImage> = match img {
-            DynamicImage::ImageRgb8(rgb_img) => Cow::Borrowed(rgb_img),
-            _ => Cow::Owned(img.to_rgb8()),
+        // A grayscale JPEG needs neither RGB expansion nor chroma scans.
+        // Preserve the RGB layout for images carrying an ICC profile.
+        let gray = img.as_luma8().is_some() && icc.is_none() && !fast_mode;
+        let channels = if gray { 1 } else { 3 };
+        let pixels: Cow<'_, [u8]> = match img {
+            DynamicImage::ImageLuma8(data) if gray => Cow::Borrowed(data.as_raw()),
+            DynamicImage::ImageRgb8(data) => Cow::Borrowed(data.as_raw()),
+            _ => Cow::Owned(img.to_rgb8().into_raw()),
         };
-        let (w, h) = rgb.dimensions();
-        let pixels: &[u8] = rgb.as_raw();
-
+        let (w, h) = (img.width(), img.height());
         validate_encode_dimensions(w, h, "jpeg")?;
-        validate_buffer_len(w, h, 3, pixels.len(), "jpeg")?;
+        validate_buffer_len(w, h, channels, pixels.len(), "jpeg")?;
 
         // On thumbnails up to two 4:2:0 MCUs per side, extra scan headers
         // can cost more than the image. Keep optimized Huffman coding.
         let sequential = !fast_mode && w <= 32 && h <= 32;
-        let mut comp = Compress::new(ColorSpace::JCS_RGB);
+        let mut comp = Compress::new(if gray {
+            ColorSpace::JCS_GRAYSCALE
+        } else {
+            ColorSpace::JCS_RGB
+        });
         if sequential {
             comp.set_fastest_defaults();
         } else if !fast_mode {
@@ -191,12 +197,18 @@ pub fn encode_jpeg_with_settings(
             comp.set_scan_optimization_mode(ScanMode::AllComponentsTogether);
         }
         comp.set_size(w as usize, h as usize);
-        comp.set_color_space(ColorSpace::JCS_YCbCr);
+        comp.set_color_space(if gray {
+            ColorSpace::JCS_GRAYSCALE
+        } else {
+            ColorSpace::JCS_YCbCr
+        });
 
         let quality_f32 = quality as f32;
         comp.set_quality(quality_f32);
 
-        comp.set_chroma_sampling_pixel_sizes((2, 2), (2, 2));
+        if !gray {
+            comp.set_chroma_sampling_pixel_sizes((2, 2), (2, 2));
+        }
         if !sequential {
             comp.set_progressive_mode();
         }
@@ -210,11 +222,13 @@ pub fn encode_jpeg_with_settings(
                 60.. => 10,
                 _ => 18,
             });
+        } else if gray {
+            tuning::grayscale_jpeg(&mut comp, quality);
         } else if !sequential && w.max(h) <= tuning::PREVIEW {
-            tuning::jpeg(&mut comp, pixels, w, quality);
-        } else if !sequential && tuning::saturated::<3>(pixels) {
-            tuning::saturated_jpeg(&mut comp, quality);
-        } else if !sequential && quality < 90 && high_chroma(pixels) {
+            tuning::jpeg(&mut comp, &pixels, w, quality);
+        } else if !sequential && tuning::saturated::<3>(&pixels) {
+            tuning::saturated_jpeg(&mut comp, quality, &pixels, w);
+        } else if !sequential && quality < 90 && high_chroma(&pixels) {
             // The lightest filter reduces color-edge noise before 4:2:0
             // subsampling. On muted images it can erase fine detail.
             comp.set_smoothing_factor(1);
@@ -231,7 +245,7 @@ pub fn encode_jpeg_with_settings(
                 )
             })?;
 
-            let stride = w as usize * 3;
+            let stride = w as usize * channels;
             for row in pixels.chunks(stride) {
                 writer.write_scanlines(row).map_err(|e| {
                     LazyImageError::encode_failed(
@@ -471,7 +485,7 @@ pub fn encode_avif(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Encod
         let mut encoder = SafeAvifEncoder::new()
             .map_err(|e| LazyImageError::encode_failed("avif", e.to_string()))?;
 
-        let (speed, threads) = if sampling == AVIF_PIXEL_FORMAT_YUV420 {
+        let (speed, threads) = if quality < 100 {
             tuning::avif(&mut encoder, &rgba, settings.avif_speed())?
         } else {
             (settings.avif_speed(), avif_encoder_threads())
@@ -589,6 +603,21 @@ mod tests {
                 assert!(q100.chunks_exact(65).all(|table| {
                     table[0] >> 4 == 0 && table[1..].iter().all(|&step| step == 1)
                 }));
+            }
+        }
+
+        #[test]
+        fn grayscale_uses_one_component_without_an_rgb_profile() {
+            let gray = DynamicImage::ImageLuma8(image::GrayImage::new(80, 48));
+            for (icc, components) in [(None, 1), (Some(minimal_icc_profile()), 3)] {
+                let jpeg = encode_jpeg(&gray, 75, icc.as_deref()).unwrap();
+                let headers = jpeg_headers(&jpeg);
+                let (_, frame) = headers.iter().find(|(marker, _)| *marker == 0xc2).unwrap();
+                assert_eq!(frame[5], components);
+                assert_eq!(
+                    image::load_from_memory(&jpeg).unwrap().dimensions(),
+                    (80, 48)
+                );
             }
         }
 
