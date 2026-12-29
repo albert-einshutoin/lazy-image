@@ -29,12 +29,17 @@ const { readCorpusManifest, verifyCorpusManifest, sha256, distribution, isolated
 const manifestPath = process.env.BENCHMARK_CORPUS_MANIFEST || resolveRoot('test/benchmarks/corpus/release-manifest.json');
 const qualities = [10, 20, 30, 40, 50, 60, 70, 80, 85, 90, 95, 100];
 
+function prepareReference(entry) {
+  const sharp = require('sharp');
+  return sharp(entry.absolutePath).rotate().resize(320, null, { withoutEnlargement: true })
+    .flatten({ background: '#ffffff' }).png().toBuffer();
+}
+
 async function measureCandidates(entry, format, engine) {
   const sharp = require('sharp');
   const { ImageEngine } = require(resolveRoot('index'));
   const { calculateQualityMetrics } = require('../helpers/quality');
-  const reference = await sharp(entry.absolutePath).rotate().resize(320, null, { withoutEnlargement: true })
-    .flatten({ background: '#ffffff' }).png().toBuffer();
+  const reference = await prepareReference(entry);
   let peakRssBytes = process.memoryUsage().rss;
   const sample = () => { peakRssBytes = Math.max(peakRssBytes, process.memoryUsage().rss); };
   const timer = setInterval(sample, 10);
@@ -128,4 +133,4 @@ if (require.main === module) {
     : runBenchmark();
   operation.catch(error => { console.error(error); process.exitCode = 1; });
 }
-module.exports = { selectMatches, runBenchmark, qualities };
+module.exports = { prepareReference, selectMatches, runBenchmark, qualities };

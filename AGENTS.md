@@ -6,6 +6,7 @@ Use the existing package scripts and GitHub workflows; do not duplicate their im
 |---|---|
 | Native build | `npm run build` |
 | Complete local tests | `npm test` |
+| Published 2.0.0 vs 2.0.1 and sharp (measurement branch only) | `bash scripts/bench/published.sh <platform>` after `npm ci --ignore-scripts`; `.github/workflows/published-comparison.yml` |
 | Existing benchmark and claim checks | `npm run test:bench` |
 | Bounded same-host A/B timing diagnostic (#913) | `npm run test:bench:paired -- --base <isolated-checkout> --candidate <isolated-checkout> --output <new-directory>`; manual `.github/workflows/benchmark-regression.yml`, `matched_diagnostic: true` |
 | Six-platform same-host timing against main | Manual `.github/workflows/CI.yml` with `compare_main: true` for `test:bench:paired` with `--extended`, plus `dry_run: true` for quality, packaging and smoke checks |

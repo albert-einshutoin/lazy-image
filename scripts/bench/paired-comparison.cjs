@@ -182,4 +182,4 @@ if (require.main === module) {
   task.catch(error => { console.error(error); process.exitCode = 1; });
 }
 
-module.exports = { analyzePairs, sample };
+module.exports = { analyzePairs, sample, median, interval, LIMIT };

@@ -10,3 +10,6 @@ native-manifest.json -text
 vendor/third-party-licenses/** -text
 vendor/libavif-sys/** -text
 packages/lazy-image-wasm/LICENSE text eol=lf
+
+# The measurement branch runs this script under both Alpine and Git Bash.
+scripts/bench/published.sh text eol=lf
