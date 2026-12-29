@@ -133,3 +133,18 @@ main().catch((error) => {
   console.error(error)
   process.exitCode = 1
 })
+
+// A single slower repeat is still visible when the warm median passes.
+{
+  const { compareCase } = require('../../scripts/bench/published.cjs')
+  const samples = ms => [0, 1, 2].map(round => ({ round, ms }))
+  const reference = { bytes: 100, ssim: 1, psnrDb: 'Infinity', samples: samples([1, 1, 1, 1]) }
+  const engines = { sharp: reference, '2.0.0': reference, '2.0.1': reference, candidate: reference }
+  assert.equal(compareCase(engines, 3).verdict, 'PASS')
+  assert.equal(compareCase(engines, 1).verdict, 'PROBE')
+  engines.candidate = { ...reference, psnrDb: 99, samples: samples([1, 1, 1.001, 1]) }
+  engines['sharp-default'] = { ...reference, bytes: 99 }
+  assert.deepEqual(compareCase(engines, 3).unmet, ['standard', 'psnr', 'third'])
+  engines.candidate.samples[0].round = 2
+  assert.throws(() => compareCase(engines, 3), assert.AssertionError)
+}

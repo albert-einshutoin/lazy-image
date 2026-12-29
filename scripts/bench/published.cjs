@@ -74,6 +74,38 @@ function installed(platform) {
   return packages;
 }
 
+// Aggregate improvements must not hide a single regression. Pair timings
+// by round, as in summarize(), without rounding before the comparison.
+function compareCase(engines, rounds) {
+  const { median } = require('./paired-comparison.cjs');
+  const { candidate, sharp, '2.0.1': previous, '2.0.0': base } = engines;
+  const vs = ref => candidate.bytes <= ref.bytes && candidate.ssim >= ref.ssim;
+  const checks = {
+    standard: vs(engines['sharp-default'] ?? sharp), mozjpeg: vs(sharp),
+    bytes: candidate.bytes <= previous.bytes, ssim: candidate.ssim >= previous.ssim,
+    psnr: Number(candidate.psnrDb) >= Number(previous.psnrDb),
+  };
+  const ratios = {};
+  if (rounds > 1) {
+    assert.equal(base.samples.length, rounds);
+    assert.equal(candidate.samples.length, rounds);
+    for (const [phase, time] of Object.entries({
+      first: ms => ms[0], warm: ms => median(ms.slice(1)),
+      second: ms => ms[1], third: ms => ms[2], fourth: ms => ms[3],
+    })) {
+      ratios[phase] = median(candidate.samples.map(({ round, ms }, i) => {
+        assert.equal(round, base.samples[i].round);
+        const ratio = time(ms) / time(base.samples[i].ms);
+        assert.ok(Number.isFinite(ratio) && ratio > 0);
+        return ratio;
+      }));
+      checks[phase] = ratios[phase] <= 1;
+    }
+  }
+  const unmet = Object.keys(checks).filter(k => !checks[k]);
+  return { ratios, unmet, verdict: unmet.length ? 'FAIL' : rounds > 1 ? 'PASS' : 'PROBE' };
+}
+
 function summarize(rows, rounds) {
   const { median, interval } = require('./paired-comparison.cjs');
   const result = {};
@@ -224,6 +256,14 @@ async function run(platform, mode) {
         { quality: row.quality, maxBytes: ref.bytes, ssim: ref.ssim }).fixedQualityMatched;
     }
   }
+  report.caseFailures = [];
+  for (const row of rows) {
+    row.comparison = compareCase(row.engines, rounds);
+    if (row.comparison.unmet.length) {
+      report.caseFailures.push({ id: row.id, format: row.format, unmet: row.comparison.unmet });
+    }
+  }
+  report.caseVerdict = report.caseFailures.length ? 'FAIL' : probe ? 'PROBE' : 'PASS';
   report.summary = summarize(rows, rounds);
   report.unmet = [];
   for (const [name, group] of Object.entries(report.summary)) {
@@ -241,6 +281,7 @@ async function run(platform, mode) {
   // Keep the diagnostic for every group visible even when the fixed
   // corpus passes. COMPLETE refers to sample collection, not acceptance.
   console.log('Unmet comparisons', report.unmet);
+  console.log('Individual cases', report.caseVerdict, report.caseFailures);
   const { codec, avif } = report.summary;
   assert.equal(codec.standard, 39, 'SSIM or bytes vs standard sharp');
   assert.equal(codec.mozjpeg, 39, 'SSIM or bytes vs sharp with mozjpeg');
@@ -251,8 +292,11 @@ async function run(platform, mode) {
   }
 }
 
-const [arg, next] = process.argv.slice(2);
-const task = arg === '--worker'
-  ? measure(JSON.parse(next)).then(sample => process.stdout.write(JSON.stringify(sample)))
-  : run(arg, next);
-task.catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { compareCase };
+if (require.main === module) {
+  const [arg, next] = process.argv.slice(2);
+  const task = arg === '--worker'
+    ? measure(JSON.parse(next)).then(sample => process.stdout.write(JSON.stringify(sample)))
+    : run(arg, next);
+  task.catch(error => { console.error(error); process.exitCode = 1; });
+}
