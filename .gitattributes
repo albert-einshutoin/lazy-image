@@ -10,3 +10,5 @@ native-manifest.json -text
 vendor/third-party-licenses/** -text
 vendor/libavif-sys/** -text
 packages/lazy-image-wasm/LICENSE text eol=lf
+
+scripts/bench/published.sh text eol=lf
