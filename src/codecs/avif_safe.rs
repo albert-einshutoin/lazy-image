@@ -345,16 +345,15 @@ impl SafeAvifEncoder {
         Ok(())
     }
 
-    /// Allocate more bits to smooth regions at the requested base quality.
-    /// Limit libaom's variance boost to 40% to bound the extra color payload.
-    pub(crate) fn preserve_flat_color(&mut self) -> Result<(), LazyImageError> {
+    /// Codec options must be static, NUL-terminated encoder settings.
+    pub(crate) fn color_options(
+        &mut self,
+        options: &[(&'static std::ffi::CStr, &'static std::ffi::CStr)],
+    ) -> Result<(), LazyImageError> {
         let encoder = self
             .ptr
             .ok_or_else(|| LazyImageError::encode_failed("avif", "AVIF encoder was released"))?;
-        for (key, value) in [
-            (c"color:deltaq-mode", c"6"),
-            (c"color:deltaq-strength", c"40"),
-        ] {
+        for &(key, value) in options {
             // SAFETY: the encoder is uniquely borrowed and both strings are
             // static, NUL-terminated literals. The alpha plane is unaffected.
             let result = unsafe {

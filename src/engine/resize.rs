@@ -351,6 +351,18 @@ fn resize_with_source_image(
     dst_height: u32,
     options: ResizeOptions,
 ) -> std::result::Result<DynamicImage, String> {
+    // For reductions of at least four in both axes, a two-lobe cubic
+    // kernel limits ringing and avoids a wide Lanczos footprint. Do not
+    // infer the effective scale of a crop from the entire source.
+    let options = if matches!(options.cropping, fir::SrcCropping::None)
+        && options.algorithm == fir::ResizeAlg::Convolution(fir::FilterType::Lanczos3)
+        && dst_width <= src_image.width() / 4
+        && dst_height <= src_image.height() / 4
+    {
+        options.resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::CatmullRom))
+    } else {
+        options
+    };
     // The engine normalizes inputs to RGB8 or RGBA8. FIR's dynamic dispatch
     // would link resize and alpha kernels for all its other pixel types too.
     match src_image.pixel_type() {
@@ -611,6 +623,35 @@ mod tests {
             assert!(result.is_ok());
             let resized = result.unwrap();
             assert_eq!(resized.dimensions(), (50, 50));
+        }
+
+        #[test]
+        fn cubic_filter_only_for_large_uncropped_reductions() {
+            use fir::FilterType::{CatmullRom, Lanczos3};
+            let full = default_resize_options();
+            let crop = full.crop(0., 0., 48., 48.);
+            for (width, options, expected) in [
+                (16, full, CatmullRom),
+                (17, full, Lanczos3),
+                (16, crop, Lanczos3),
+            ] {
+                let input = || {
+                    let mut src = fir::images::Image::new(64, 64, PixelType::U8x3);
+                    for (i, byte) in src.buffer_mut().iter_mut().enumerate() {
+                        *byte = (i * 31) as u8;
+                    }
+                    src
+                };
+                let actual = resize_with_source_image(input(), width, 16, options).unwrap();
+                let pixels = resize_typed::<fir::pixels::U8x3>(
+                    input(),
+                    width,
+                    16,
+                    options.resize_alg(fir::ResizeAlg::Convolution(expected)),
+                )
+                .unwrap();
+                assert_eq!(actual.as_bytes(), pixels);
+            }
         }
 
         #[test]

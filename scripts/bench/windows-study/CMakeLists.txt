@@ -1,5 +1,0 @@
-cmake_minimum_required(VERSION 3.20)
-project(study C)
-add_executable(probe probe.c)
-target_include_directories(probe PRIVATE "${AVIF}/include")
-target_link_libraries(probe PRIVATE "${AVIF}/lib/avif.lib" "${AOM}/lib/aom.lib")

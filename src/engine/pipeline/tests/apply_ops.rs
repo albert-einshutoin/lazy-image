@@ -451,6 +451,25 @@ fn test_flip_v() {
 }
 
 #[test]
+fn grayscale_converts_srgb_primaries_in_linear_light_and_preserves_neutrals() {
+    let mut rgb = RgbImage::new(259, 1);
+    for x in 0..=255 {
+        rgb.put_pixel(x, 0, image::Rgb([x as u8; 3]));
+    }
+    for c in 0..3 {
+        rgb.get_pixel_mut(256 + c, 0)[c as usize] = 255;
+    }
+    let out = apply_ops(
+        Cow::Owned(DynamicImage::ImageRgb8(rgb)),
+        &[Operation::Grayscale],
+    )
+    .unwrap();
+    let pixels = out.as_luma8().unwrap().as_raw();
+    assert!(pixels[..256].iter().copied().eq(0u8..=255));
+    assert_eq!(&pixels[256..], &[127, 220, 76]);
+}
+
+#[test]
 fn test_grayscale_reduces_channels() {
     let img = create_test_image(100, 100);
     let ops = vec![Operation::Grayscale];

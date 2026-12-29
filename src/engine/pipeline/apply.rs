@@ -29,6 +29,40 @@ use once_cell::sync::Lazy;
 #[cfg(feature = "cow-debug")]
 use tracing::debug;
 
+/// Compute relative luminance in linear light before reapplying the sRGB
+/// transfer function. Weighting encoded bytes directly darkens saturated colors.
+fn srgb_luma(img: &DynamicImage) -> image::GrayImage {
+    use image::{GenericImageView, Luma};
+    use std::sync::OnceLock;
+    static TABLES: OnceLock<([f32; 256], [u8; 4096])> = OnceLock::new();
+    let (linear, srgb) = TABLES.get_or_init(|| {
+        let linear = std::array::from_fn(|i| {
+            let v = i as f32 / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        let srgb = std::array::from_fn(|i| {
+            let v = i as f32 / 4095.0;
+            let encoded = if v <= 0.0031308 {
+                12.92 * v
+            } else {
+                1.055 * v.powf(1.0 / 2.4) - 0.055
+            };
+            (255.0 * encoded).round() as u8
+        });
+        (linear, srgb)
+    });
+    image::GrayImage::from_fn(img.width(), img.height(), |x, y| {
+        let [r, g, b, _] = img.get_pixel(x, y).0;
+        let y =
+            0.2126 * linear[r as usize] + 0.7152 * linear[g as usize] + 0.0722 * linear[b as usize];
+        Luma([srgb[(4095.0 * y + 0.5) as usize]])
+    })
+}
+
 /// Apply all queued operations using Copy-on-Write semantics
 ///
 /// **Design Philosophy**: This function embodies the boundary between
@@ -289,7 +323,7 @@ pub fn apply_ops_tracked<'a>(
 
             Operation::FlipH => img.fliph(),
             Operation::FlipV => img.flipv(),
-            Operation::Grayscale => DynamicImage::ImageLuma8(img.to_luma8()),
+            Operation::Grayscale => DynamicImage::ImageLuma8(srgb_luma(&img)),
 
             Operation::Brightness { value } => img.brighten(*value),
 

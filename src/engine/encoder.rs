@@ -1,5 +1,7 @@
 // src/engine/encoder.rs
 //
+mod tuning;
+
 // Encoder operations: JPEG (mozjpeg), PNG, WebP, AVIF with quality settings
 
 #[cfg(feature = "avif")]
@@ -208,6 +210,10 @@ pub fn encode_jpeg_with_settings(
                 60.. => 10,
                 _ => 18,
             });
+        } else if !sequential && w.max(h) <= tuning::PREVIEW {
+            tuning::jpeg(&mut comp, pixels, w, quality);
+        } else if !sequential && tuning::saturated::<3>(pixels) {
+            tuning::saturated_jpeg(&mut comp, quality);
         } else if !sequential && quality < 90 && high_chroma(pixels) {
             // The lightest filter reduces color-edge noise before 4:2:0
             // subsampling. On muted images it can erase fine detail.
@@ -465,17 +471,14 @@ pub fn encode_avif(img: &DynamicImage, quality: u8, icc: Option<&[u8]>) -> Encod
         let mut encoder = SafeAvifEncoder::new()
             .map_err(|e| LazyImageError::encode_failed("avif", e.to_string()))?;
 
-        // `available_parallelism()` is a syscall; the AVIF encoder thread count
-        // is process-stable, so resolve it once and reuse it across every
-        // `encode_avif` call (e.g. each file in a batch).
-        let encoder_threads = avif_encoder_threads();
-
+        let (speed, threads) = if sampling == AVIF_PIXEL_FORMAT_YUV420 {
+            tuning::avif(&mut encoder, &rgba, settings.avif_speed())?
+        } else {
+            (settings.avif_speed(), avif_encoder_threads())
+        };
         encoder
-            .configure(quality, quality, settings.avif_speed(), encoder_threads)
+            .configure(quality, quality, speed, threads)
             .map_err(|e| LazyImageError::encode_failed("avif", e.to_string()))?;
-        if sampling == AVIF_PIXEL_FORMAT_YUV420 && has_flat_color(&rgba) {
-            encoder.preserve_flat_color()?;
-        }
 
         let mut output = SafeAvifRwData::new();
 

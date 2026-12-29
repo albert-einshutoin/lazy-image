@@ -1,6 +1,17 @@
-# cmake-rs also builds other libraries. Only specialize the AV1 encoder.
-if(CMAKE_PROJECT_NAME STREQUAL "AOM")
+# cmake-rs 0.1.57 overwrites CMAKE_C_FLAGS_RELEASE for Visual Studio
+# with cc-rs flags after removing /O*. Restore Release optimization and
+# assert policy at target level, without changing the selected CRT or ISA.
+if(CMAKE_PROJECT_NAME STREQUAL "AOM" OR CMAKE_PROJECT_NAME STREQUAL "libavif")
   include_guard(GLOBAL)
+  add_compile_options("$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,MSVC>>:/O2;/DNDEBUG>")
+endif()
+
+# Reduce container code size independently of the AV1 search kernels.
+if(CMAKE_PROJECT_NAME STREQUAL "libavif")
+  add_compile_options("$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,GNU,Clang,AppleClang>>:-Os;-fvisibility=hidden>")
+endif()
+
+if(CMAKE_PROJECT_NAME STREQUAL "AOM")
   # encode_avif supplies 8-bit planes and never requests noise synthesis
   # or quantization matrices. Keep SIMD, threading and all-intra search.
   set(CONFIG_AV1_HIGHBITDEPTH 0 CACHE STRING "" FORCE)
@@ -12,6 +23,12 @@ if(CMAKE_PROJECT_NAME STREQUAL "AOM")
   add_compile_options(
     "$<$<COMPILE_LANG_AND_ID:C,MSVC>:/Gy;/Gw;/Zc:inline>"
     "$<$<COMPILE_LANG_AND_ID:C,GNU,Clang,AppleClang>:-Os;-fvisibility=hidden;-ffunction-sections;-fdata-sections>")
+
+  # Prefer minimum size for cold AV1 paths. GCC gained -Oz in 12.
+  # The hot translation units below still end in -O2 or -O3.
+  add_compile_options(
+    "$<$<COMPILE_LANG_AND_ID:C,Clang,AppleClang>:-Oz>"
+    "$<$<AND:$<COMPILE_LANG_AND_ID:C,GNU>,$<VERSION_GREATER_EQUAL:$<C_COMPILER_VERSION>,12>>:-Oz>")
 
   # Intra prediction, transform search and block coding dominate stills.
   # Optimizing only the SIMD kernels leaves the scalar search slow on GCC.

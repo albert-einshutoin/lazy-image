@@ -99,7 +99,7 @@ pub(super) fn update_color_state(mut state: ColorState, op: &Operation) -> Color
         Operation::Grayscale => {
             // Grayscale converts any input to luma (alpha is stripped).
             state.color_space = ColorSpace::Luma;
-            // Pipeline uses to_luma8(), so bit depth is always 8-bit after this op.
+            // The grayscale output is always an 8-bit plane.
             state.bit_depth = BitDepth::Eight;
         }
         Operation::Brightness { .. } | Operation::Contrast { .. } => {
