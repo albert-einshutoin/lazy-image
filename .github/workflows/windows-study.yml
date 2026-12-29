@@ -1,0 +1,73 @@
+name: Windows AV1 isolation
+on:
+  push:
+    branches: [perf/recover-published-speed]
+permissions:
+  contents: read
+jobs:
+  isolate:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        with:
+          toolchain: 1.88.0
+      - uses: ./.github/actions/setup-nasm
+      - name: Compare the same libavif with MSVC flags isolated
+        shell: bash
+        run: |
+          set -eo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          export HOST_CMAKE_TOOLCHAIN_FILE
+          HOST_CMAKE_TOOLCHAIN_FILE="$(cygpath -am scripts/aom-encoder.cmake)"
+          cargo build --release --locked -p libavif-sys --target x86_64-pc-windows-msvc
+          root=target/x86_64-pc-windows-msvc/release/build
+          avif=$(echo "$root"/libavif-sys-*/out)
+          aom=$(echo "$root"/libaom-sys-*/out)
+          test -f "$avif/lib/avif.lib"
+          test -f "$aom/lib/aom.lib"
+          cp "$aom/build/CMakeCache.txt" msvc.txt
+          build_probe() {
+            cmake -S scripts/bench/windows-study -B "$1" -A x64 -DAVIF="$(cygpath -am "$avif")" -DAOM="$(cygpath -am "$2")"
+            cmake --build "$1" --config Release
+          }
+          build_probe msvc "$aom"
+          archive_flags() {
+            cp "$aom/build/CMakeCache.txt" "$1.txt"
+            find "$aom/build" -name '*encoder*.vcxproj' -exec grep -Eh 'Optimization>|PreprocessorDefinitions>|AdditionalOptions>' {} + > "$1-project.txt"
+            grep -E '^CMAKE_C_FLAGS_RELEASE|^CONFIG_AV1_HIGHBITDEPTH' "$1.txt"
+          }
+          archive_flags baseline
+          flags=$(sed -n 's/^CMAKE_C_FLAGS_RELEASE:[^=]*=//p' msvc.txt | tr -d '\r')
+          source_dir=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' msvc.txt | tr -d '\r')
+          test -n "$flags"
+          test -n "$source_dir"
+          optimize() {
+            cmake -S "$source_dir" -B "$aom/build" "-DCMAKE_C_FLAGS_RELEASE:STRING=$flags $2"
+            cmake --build "$aom/build" --config Release --target install -j 4
+            archive_flags "$1"
+            build_probe "$1" "$aom"
+          }
+          MSYS2_ARG_CONV_EXCL="-DCMAKE_C_FLAGS_RELEASE" optimize opt "/O2"
+          node scripts/bench/windows-study/compare.cjs msvc/Release/probe.exe opt/Release/probe.exe
+          cp study.json paired.json
+          MSYS2_ARG_CONV_EXCL="-DCMAKE_C_FLAGS_RELEASE" optimize standard "/O2 /DNDEBUG"
+          node scripts/bench/windows-study/compare.cjs msvc/Release/probe.exe opt/Release/probe.exe standard/Release/probe.exe
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: always()
+        with:
+          name: windows-av1
+          path: |
+            paired.json
+            study.json
+            msvc.txt
+            baseline*.txt
+            opt*.txt
+            standard*.txt
