@@ -68,7 +68,8 @@ assert.throws(()=>selectMatches([{bytes:1,ssim:1.001}], targetFor(1, 1)),/candid
 
 async function checkEncodeTargets() {
   const { entries } = require('../benchmarks/corpus/release-manifest.json');
-  for (const [id, format, quality] of [['jpeg-verification-io', 'jpeg', 80], ['coffee', 'avif', 60], ['ui-2', 'avif', 60],
+  for (const [id, format, quality] of [['jpeg-verification-io', 'jpeg', 80], ['coffee', 'jpeg', 80],
+    ['coffee', 'avif', 60], ['ui-2', 'avif', 60],
     ['illustration-1', 'avif', 60], ['illustration-2', 'avif', 60]]) {
     const input = resolveRoot(entries.find(entry => entry.id === id).path);
     const reference = await sharp(input).rotate().resize(320, null, { withoutEnlargement: true })
@@ -79,6 +80,12 @@ async function checkEncodeTargets() {
     const target = await calculateQualityMetrics(anchor, reference);
     assert.ok(actual.ssim >= target.ssim && output.length <= anchor.length,
       `${id}/${format}: SSIM ${actual.ssim} vs ${target.ssim}, bytes ${output.length} vs ${anchor.length}`);
+    if (format === 'jpeg') {
+      assert.equal((await sharp(output).metadata()).isProgressive, true, `${id} must stay progressive`);
+      const standard = await sharp(reference).jpeg({ quality }).toBuffer();
+      assert.ok(output.length <= standard.length && actual.ssim >= (await calculateQualityMetrics(standard, reference)).ssim,
+        `${id} JPEG regressed against sharp defaults`);
+    }
     if (format === 'avif') {
       assert.ok(output.length > 512);
       assert.equal(output.readUInt32BE(0), 24, 'opaque AVIF should use compact brands');
@@ -96,6 +103,7 @@ async function checkEncodeTargets() {
     if (id === 'transparent-avif') {
       assert.ok(output.length <= anchor.length, 'tiny AVIF exceeds the anchor');
       const jpeg = await ImageEngine.from(reference).toBuffer('jpeg', 80);
+      assert.equal((await sharp(jpeg).metadata()).isProgressive, false, 'tiny JPEG must stay sequential');
       const jpegAnchor = await sharp(reference).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
       assert.ok(jpeg.length <= jpegAnchor.length, 'tiny JPEG exceeds the anchor');
       assert.equal((await calculateQualityMetrics(jpeg, reference)).ssim, 1);

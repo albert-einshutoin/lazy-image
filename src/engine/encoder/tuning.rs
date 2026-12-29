@@ -100,6 +100,13 @@ pub(super) fn jpeg(comp: &mut Compress, rgb: &[u8], width: u32, quality: u8) {
     // bits on luminance AC. Broad saturated fills also need chroma detail.
     let (yd, ya, cd, ca, chroma) = if samples == 0 {
         return;
+    } else if edges * 8 > samples && spread > samples * 85 {
+        // For colorful texture, use fixed progressive scans and coarser
+        // chroma steps to offset the extra scan headers. mozjpeg clears
+        // the scan script when optimization is disabled, so rebuild it.
+        comp.set_optimize_scans(false);
+        comp.set_progressive_mode();
+        (1.825, 0.775, 2.5, 10.0 / 3.0, &qtable::AnnexK_Chroma)
     } else if edges * 8 > samples {
         (1.575, 0.765, 2.175, 3.125, &qtable::AnnexK_Chroma)
     } else if edges * 50 <= samples {
@@ -121,8 +128,26 @@ mod tests {
     #[test]
     fn higher_quality_never_coarsens_quantization() {
         for weight in [
-            0.6, 0.765, 0.85, 0.89, 0.9, 1.0, 1.3, 1.35, 1.5, 1.575, 1.65, 1.9, 2.175, 2.3, 2.35,
+            0.6,
+            0.765,
+            0.775,
+            0.85,
+            0.89,
+            0.9,
+            1.0,
+            1.3,
+            1.35,
+            1.5,
+            1.575,
+            1.65,
+            1.825,
+            1.9,
+            2.175,
+            2.3,
+            2.35,
+            2.5,
             3.125,
+            10.0 / 3.0,
         ] {
             for q in 1..100 {
                 assert!(band(q, weight) >= 1.0 && band(q, weight) <= band(q + 1, weight));

@@ -9,6 +9,10 @@ The native encoders map quality values from 1 to 100 to format-specific settings
   neighboring pixel pairs. Edge density and color spread select low- and
   high-frequency luma and chroma quantization weights. This can trade
   chroma detail and PSNR for luminance structure and fewer bytes.
+  Colorful texture (over 12.5% edges and mean channel spread above 85)
+  uses coarser chroma steps and the default progressive
+  scan order without searching alternatives. An edge is a change greater
+  than 8 in any channel between horizontally adjacent pixels.
 - For larger images with sampled mean channel spread above 128, the default
   preserves low-frequency luma with a PSNR-HVS table. With spread above 85
   through 128 it uses smoothing 1 below quality 90. Otherwise smoothing is 0.
