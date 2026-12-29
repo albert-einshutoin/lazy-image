@@ -62,28 +62,44 @@ fn srgb_luma(img: &DynamicImage) -> image::GrayImage {
 // For a large opaque reduction, filter a single plane of source luminances.
 // Averaging saturated RGB first would darken mixed hues. Interpolate between
 // 8-bit sRGB endpoints before rounding, keeping fractional linear levels.
-fn reduction_luma(img: &DynamicImage, channels: usize) -> DynamicImage {
+fn reduction_luma<const CHANNELS: usize>(img: &DynamicImage) -> DynamicImage {
     use rayon::prelude::*;
-    let (linear, _) = luma_tables();
-    let gamma: [u8; 256] = std::array::from_fn(|i| encode_srgb(i as f32 / 255.0));
+    use std::sync::OnceLock;
+
+    // Weight in Q16, then round the sum to Q8 for one lookup rather than
+    // interpolating in floating point for every full-resolution pixel.
+    struct Tables {
+        rgb: [[u32; 256]; 3],
+        gray: Vec<u8>,
+    }
+    static TABLES: OnceLock<Tables> = OnceLock::new();
+    let Tables { rgb, gray: lut } = TABLES.get_or_init(|| {
+        let (linear, _) = luma_tables();
+        let rgb = [0.2126, 0.7152, 0.0722]
+            .map(|w| linear.map(|v| (w * v * 255.0 * 65536.0).round() as u32));
+        let gamma: [u8; 256] = std::array::from_fn(|i| encode_srgb(i as f32 / 255.0));
+        let gray = (0..=255 * 256)
+            .map(|y: usize| {
+                let i = y >> 8;
+                let lo = gamma[i];
+                let hi = gamma[(i + 1).min(255)];
+                lo + (((hi - lo) as usize * (y & 255) + 128) >> 8) as u8
+            })
+            .collect();
+        Tables { rgb, gray }
+    });
     let mut gray = image::GrayImage::new(img.width(), img.height());
     gray.par_chunks_mut(65536)
-        .zip(img.as_bytes().par_chunks(65536 * channels))
+        .zip(img.as_bytes().par_chunks(65536 * CHANNELS))
         .for_each(|(out, src)| {
-            for (pixel, color) in out.iter_mut().zip(src.chunks_exact(channels)) {
+            for (pixel, color) in out.iter_mut().zip(src.as_chunks::<CHANNELS>().0) {
                 let (r, g, b) = (color[0], color[1], color[2]);
                 if r == g && g == b {
                     *pixel = r;
                     continue;
                 }
-                let y = (0.2126 * linear[r as usize]
-                    + 0.7152 * linear[g as usize]
-                    + 0.0722 * linear[b as usize])
-                    * 255.0;
-                let i = y as usize;
-                let lo = gamma[i];
-                let hi = gamma[(i + 1).min(255)];
-                *pixel = (lo as f32 + (hi - lo) as f32 * (y - i as f32) + 0.5) as u8;
+                let y = rgb[0][r as usize] + rgb[1][g as usize] + rgb[2][b as usize];
+                *pixel = lut[((y + 128) >> 8) as usize];
             }
         });
     DynamicImage::ImageLuma8(gray)
@@ -110,9 +126,9 @@ fn reduce_in_luma(img: DynamicImage, ops: &[Operation], w: u32, h: u32) -> Dynam
         return img;
     }
     match &img {
-        DynamicImage::ImageRgb8(_) => reduction_luma(&img, 3),
+        DynamicImage::ImageRgb8(_) => reduction_luma::<3>(&img),
         DynamicImage::ImageRgba8(rgba) if rgba.pixels().all(|p| p[3] == 255) => {
-            reduction_luma(&img, 4)
+            reduction_luma::<4>(&img)
         }
         _ => img,
     }

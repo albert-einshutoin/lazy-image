@@ -38,7 +38,9 @@ The native encoders map quality values from 1 to 100 to format-specific settings
 - For 4:2:0 previews up to 512 pixels per side, flat saturated fills use
   speed 6 without directional intra search. Other previews with sampled
   mean channel spread above 128 retain speed 4 and the normal thread
-  limit. Remaining previews use speed 6 without filter intra or flipped
+  limit. In the native npm build, the speed 4 preview search can stop
+  splitting a valid low-distortion block, with a tighter bound at finer
+  quantizers. Remaining previews use speed 6 without filter intra or flipped
   identity transforms. Both speed 6 preview paths use one worker.
 - Use 4:4:4 for quality 100 and for images up to 256 pixels on both axes.
   Other encodes use 4:2:0. RGB conversion can still introduce rounding.

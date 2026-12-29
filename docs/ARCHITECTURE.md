@@ -12,7 +12,7 @@
 
 When an inside resize reduces both dimensions by at least 4× and the next color operation is grayscale, the engine computes source luminance before resampling a single plane. Rotations, flips and zero brightness or contrast adjustments may intervene. This applies to opaque RGB8 and RGBA8 inputs and changes pixel values, particularly along saturated edges. If any pixel is translucent, the engine keeps alpha through the resize.
 
-Native npm builds with the repository toolchain require CMake 3.19 or newer for deferred target configuration. The toolchain generates the AV1 partition search unit in the build directory from the pinned libaom source. For lossy 4:4:4 stills it can end the search at a valid unsplit block when distortion is low. Review the source hash, search conditions and measured output when updating libaom. Direct Cargo builds and builds overriding the toolchain do not install this optimization.
+Native npm builds with the repository toolchain require CMake 3.19 or newer for deferred target configuration. The toolchain generates the AV1 partition search unit in the build directory from the pinned libaom source. For lossy 4:4:4 stills and speed 4 previews up to 512 pixels per side, it can end the search at a valid unsplit block when distortion is low. Review the source hash, search conditions and measured output when updating libaom. Direct Cargo builds and builds overriding the toolchain do not install this optimization.
 
 ## Memory Management (V8-heap bypass + Copy-on-Write)
 

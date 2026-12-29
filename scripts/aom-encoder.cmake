@@ -35,16 +35,23 @@ if(CMAKE_PROJECT_NAME STREQUAL "AOM")
     endif()
     set(anchor "  // PARTITION_SPLIT search stage.")
     set(stop [=[
-  // A valid unsplit 4:4:4 prediction already has low distortion. Bound
-  // the distortion per pixel more tightly at finer quantizers. Preserve
-  // mandatory edge splits, lossless coding and the valid-partition retry.
+  // Preserve mandatory edge splits, lossless coding and the retry for a
+  // valid partition. Compare the unsplit distortion per pixel with a bound
+  // that tightens at finer quantizers. 4:4:4 protects more chroma detail.
+  // In 4:2:0 limit this shortcut to the thorough preview search. Speed 6
+  // already prunes aggressively, and larger frames need their full search.
+  const int full_chroma = !cm->seq_params->subsampling_x &&
+                          !cm->seq_params->subsampling_y;
+  const int detailed_preview = cpi->speed == 4 && cm->width <= 512 &&
+                               cm->height <= 512;
+  const int qindex = cm->quant_params.base_qindex;
+  const int limit = full_chroma ? AOMMIN(64, qindex / 2) : AOMMIN(96, qindex);
   if (cpi->oxcf.mode == ALLINTRA && num_planes == 3 &&
-      !cm->seq_params->subsampling_x && !cm->seq_params->subsampling_y &&
-      cm->quant_params.base_qindex > 0 && bsize >= BLOCK_8X8 &&
+      (full_chroma || detailed_preview) && qindex > 0 && bsize >= BLOCK_8X8 &&
       !x->must_find_valid_partition && part_search_state.found_best_partition &&
       part_none_rd != INT64_MAX && best_rdc.dist >= 0 &&
       best_rdc.dist <= (int64_t)block_size_wide[bsize] * block_size_high[bsize] *
-                           AOMMIN(64, cm->quant_params.base_qindex / 2)) {
+                           limit) {
     part_search_state.terminate_partition_search = 1;
     part_search_state.do_square_split = 0;
     part_search_state.do_rectangular_split = 0;
