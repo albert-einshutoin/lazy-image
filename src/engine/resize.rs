@@ -114,8 +114,16 @@ pub(crate) fn crop_to_dimensions(img: DynamicImage, target_w: u32, target_h: u32
     img.crop_imm(crop_x, crop_y, crop_width, crop_height)
 }
 
-pub(crate) fn default_resize_options() -> ResizeOptions {
-    ResizeOptions::new().resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Lanczos3))
+/// Choose the kernel from the resize scale before mapping any following
+/// crop. Fusing a crop must preserve the corresponding two-step pixels.
+pub(crate) fn resize_options(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> ResizeOptions {
+    let filter = if dst_w <= src_w / 4 && dst_h <= src_h / 4 {
+        // The narrower cubic kernel limits ringing on large reductions.
+        fir::FilterType::CatmullRom
+    } else {
+        fir::FilterType::Lanczos3
+    };
+    ResizeOptions::new().resize_alg(fir::ResizeAlg::Convolution(filter))
 }
 
 /// Fast resize with owned DynamicImage (zero-copy for RGB/RGBA)
@@ -125,7 +133,8 @@ pub fn fast_resize_owned(
     dst_width: u32,
     dst_height: u32,
 ) -> std::result::Result<DynamicImage, ResizeError> {
-    fast_resize_owned_impl(img, dst_width, dst_height, default_resize_options())
+    let options = resize_options(img.width(), img.height(), dst_width, dst_height);
+    fast_resize_owned_impl(img, dst_width, dst_height, options)
 }
 
 /// Fast resize with reference (for external API compatibility)
@@ -162,7 +171,7 @@ pub fn fast_resize(
         pixel_type,
         dst_width,
         dst_height,
-        default_resize_options(),
+        resize_options(src_width, src_height, dst_width, dst_height),
     )
 }
 
@@ -351,18 +360,6 @@ fn resize_with_source_image(
     dst_height: u32,
     options: ResizeOptions,
 ) -> std::result::Result<DynamicImage, String> {
-    // For reductions of at least four in both axes, a two-lobe cubic
-    // kernel limits ringing and avoids a wide Lanczos footprint. Do not
-    // infer the effective scale of a crop from the entire source.
-    let options = if matches!(options.cropping, fir::SrcCropping::None)
-        && options.algorithm == fir::ResizeAlg::Convolution(fir::FilterType::Lanczos3)
-        && dst_width <= src_image.width() / 4
-        && dst_height <= src_image.height() / 4
-    {
-        options.resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::CatmullRom))
-    } else {
-        options
-    };
     // The engine normalizes inputs to RGB8 or RGBA8. FIR's dynamic dispatch
     // would link resize and alpha kernels for all its other pixel types too.
     match src_image.pixel_type() {
@@ -626,31 +623,13 @@ mod tests {
         }
 
         #[test]
-        fn cubic_filter_only_for_large_uncropped_reductions() {
+        fn cubic_filter_requires_fourfold_reduction_on_both_axes() {
             use fir::FilterType::{CatmullRom, Lanczos3};
-            let full = default_resize_options();
-            let crop = full.crop(0., 0., 48., 48.);
-            for (width, options, expected) in [
-                (16, full, CatmullRom),
-                (17, full, Lanczos3),
-                (16, crop, Lanczos3),
-            ] {
-                let input = || {
-                    let mut src = fir::images::Image::new(64, 64, PixelType::U8x3);
-                    for (i, byte) in src.buffer_mut().iter_mut().enumerate() {
-                        *byte = (i * 31) as u8;
-                    }
-                    src
-                };
-                let actual = resize_with_source_image(input(), width, 16, options).unwrap();
-                let pixels = resize_typed::<fir::pixels::U8x3>(
-                    input(),
-                    width,
-                    16,
-                    options.resize_alg(fir::ResizeAlg::Convolution(expected)),
-                )
-                .unwrap();
-                assert_eq!(actual.as_bytes(), pixels);
+            for (w, h, filter) in [(16, 16, CatmullRom), (17, 16, Lanczos3), (16, 17, Lanczos3)] {
+                assert_eq!(
+                    resize_options(64, 64, w, h).algorithm,
+                    fir::ResizeAlg::Convolution(filter)
+                );
             }
         }
 
@@ -681,7 +660,7 @@ mod tests {
                     }
                 }
 
-                let resized = resize_with_source_image(src, dst_w, dst_h, default_resize_options())
+                let resized = resize_with_source_image(src, dst_w, dst_h, ResizeOptions::new())
                     .expect("FIR primary path should resize without fallback");
                 assert_eq!(resized.dimensions(), (dst_w, dst_h));
             }
@@ -801,7 +780,7 @@ mod tests {
             PixelType::U8x3,
             2,
             2,
-            default_resize_options(),
+            ResizeOptions::new(),
         );
         assert!(res.is_err());
     }
@@ -833,7 +812,7 @@ mod tests {
                 PixelType::U8x4,
                 dst_width,
                 dst_height,
-                default_resize_options(),
+                ResizeOptions::new(),
             );
 
             assert!(result.is_ok(), "resize failed inside rayon pool");

@@ -5,7 +5,7 @@ The native encoders map quality values from 1 to 100 to format-specific settings
 ## JPEG (mozjpeg)
 - `fast_mode: false` (default) enables aggressive quality optimizations.
 - `fast_mode: true` selects the faster JPEG configuration; it does not guarantee another engine's speed.
-- Default progressive JPEG up to 512 pixels per side samples up to 1024
+- Nonuniform progressive JPEG previews up to 512 pixels per side sample up to 1024
   neighboring pixel pairs. Edge density and color spread select low- and
   high-frequency luma and chroma quantization weights. This can trade
   chroma detail and PSNR for luminance structure and fewer bytes.
@@ -38,9 +38,9 @@ The native encoders map quality values from 1 to 100 to format-specific settings
 
 ## Preprocessing
 
-Full-frame reductions by a factor of at least four on both axes use
-Catmull-Rom in the native fast resize path. Smaller reductions and crops
-keep Lanczos3. Grayscale converts sRGB channels to linear light, computes
+Reductions by a factor of at least four on both axes use
+Catmull-Rom in the native fast resize path. Smaller reductions keep Lanczos3. Fused crops
+use the scale before cropping. Grayscale converts sRGB channels to linear light, computes
 relative luminance, and encodes it back to an 8-bit sRGB gray plane.
 
 ## Choosing quality

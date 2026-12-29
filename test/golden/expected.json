@@ -4,7 +4,7 @@
     "height": 1200,
     "format": "jpeg",
     "pixelHashes": [
-      "b0800b645527e42fa84465eab794bca708b2d9ac3276f306df7e021b451df1eb"
+      "dc5f2b8c96082365c0b904c14c9808a36dc17dd22da610d6bfcf19907f88e6de"
     ]
   },
   "png_cover_rotate_grayscale": {
@@ -12,7 +12,7 @@
     "height": 900,
     "format": "png",
     "pixelHashes": [
-      "6c8da0a73847462be3160f6ece02fa32e4ae4480f493e10d6ff16aa27ee4e65f"
+      "0e78e106b98a07427e6d60b94c369422b8d312a5449d7cc0ccd835c856844140"
     ]
   },
   "webp_cover_flip": {
@@ -20,7 +20,7 @@
     "height": 800,
     "format": "webp",
     "pixelHashes": [
-      "94b4e6e1f7160ca5bbbec4577099037ce74f0ac79ae90192a4fabebc9cd9d25f"
+      "ed9d8c66aa66a99cfd19c8a538b7527d2948703b243857db4451c67f8157b3e2"
     ]
   },
   "png_cover_no_grayscale": {
@@ -36,7 +36,7 @@
     "height": 800,
     "format": "avif",
     "pixelHashes": [
-      "878c49432958d1a32649477bdb3dde6ed1f9dac1dcd5d1fa053b2bbf6dda2420"
+      "6de0e5c3dc9d9572a6a2cdac9a9f0f5116d141b540e3a12da2345cfdad392c15"
     ]
   },
   "jpeg_to_png_flipv": {

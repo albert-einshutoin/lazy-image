@@ -79,7 +79,9 @@ pub(super) fn saturated_jpeg(comp: &mut Compress, quality: u8) {
 
 pub(super) fn jpeg(comp: &mut Compress, rgb: &[u8], width: u32, quality: u8) {
     let pixels = rgb.as_chunks::<3>().0;
-    if width < 2 || pixels.len() < 2 {
+    // A solid fill has only DC coefficients. Keep the default tables and
+    // their header costs, including for target-byte quality searches.
+    if width < 2 || pixels.len() < 2 || pixels.iter().all(|p| p == &pixels[0]) {
         return;
     }
     let step = pixels.len().div_ceil(1024);

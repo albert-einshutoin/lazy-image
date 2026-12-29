@@ -3,7 +3,8 @@
 # assert policy at target level, without changing the selected CRT or ISA.
 if(CMAKE_PROJECT_NAME STREQUAL "AOM" OR CMAKE_PROJECT_NAME STREQUAL "libavif")
   include_guard(GLOBAL)
-  add_compile_options("$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,MSVC>>:/O2;/DNDEBUG>")
+  # Prefer size for the container and cold paths but keep intrinsics.
+  add_compile_options("$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,MSVC>>:/O1;/Oi;/DNDEBUG>")
 endif()
 
 # Reduce container code size independently of the AV1 search kernels.
@@ -49,5 +50,6 @@ if(CMAKE_PROJECT_NAME STREQUAL "AOM")
     av1/encoder/pickrst.c av1/encoder/rd.c av1/encoder/rdopt.c
     av1/encoder/tx_search.c av1/encoder/txb_rdopt.c
     APPEND PROPERTY COMPILE_OPTIONS
-      "$<$<COMPILE_LANG_AND_ID:C,GNU,Clang,AppleClang>:${aom_still_opt}>")
+      "$<$<COMPILE_LANG_AND_ID:C,GNU,Clang,AppleClang>:${aom_still_opt}>"
+      "$<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:C,MSVC>>:/O2>")
 endif()

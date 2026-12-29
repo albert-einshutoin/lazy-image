@@ -16,8 +16,8 @@ use super::color_state::update_color_state;
 use super::optimize::optimize_ops;
 use super::{ColorState, ColorTrackedImage, IccState, PipelineResult};
 use crate::engine::resize::{
-    calc_cover_resize_dimensions, calc_resize_dimensions, crop_to_dimensions,
-    default_resize_options, fast_resize_owned, fast_resize_owned_impl, validate_resize_dimensions,
+    calc_cover_resize_dimensions, calc_resize_dimensions, crop_to_dimensions, fast_resize_owned,
+    fast_resize_owned_impl, resize_options, validate_resize_dimensions,
 };
 use crate::error::LazyImageError;
 use crate::ops::{Operation, ResizeFit, RotationAngle};
@@ -283,11 +283,13 @@ pub fn apply_ops_tracked<'a>(
                         }
                     };
 
+                    let options =
+                        resize_options(src_image.width(), src_image.height(), resize_w, resize_h);
                     fast_resize_owned_impl(
                         src_image,
                         *crop_width,
                         *crop_height,
-                        default_resize_options().crop(src_left, src_top, src_width, src_height),
+                        options.crop(src_left, src_top, src_width, src_height),
                     )
                     .map_err(|err| err.into_lazy_image_error())?
                 }
