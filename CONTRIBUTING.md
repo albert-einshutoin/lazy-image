@@ -22,7 +22,7 @@ This document explains how to participate in the project.
 ### Required Tools
 
 - **Node.js**: >= 22 for the published package
-- **Development builds and tests**: ^22.14.0 || >=23.5.0 (`@napi-rs/cli` 3.12.0 needs ^22.13.0 || >=23.5.0; `ssim.js` 5 needs >= 22.14)
+- **Development builds and tests**: Use Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`. The locked `@inquirer/prompts` 10 dependency of `@napi-rs/cli` 3.13.0 requires this range, which excludes Node 23 and 25. The CLI itself declares `^20.17.0 || ^22.13.0 || >= 23.5.0`.
 - **Rust**: stable (latest recommended)
 - **Cargo**: included with Rust
 - **npm**: included with Node.js
@@ -270,7 +270,7 @@ lazy-image へのコントリビューションに興味を持っていただき
 ### 必要なツール
 
 - **Node.js**: >= 22（公開packageの対応下限）
-- **開発用buildとtest**: ^22.14.0 || >=23.5.0 が必要（`@napi-rs/cli` 3.12.0は ^22.13.0 || >=23.5.0、`ssim.js` 5は >= 22.14）
+- **開発時のビルドとテスト**: Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` を使用してください。`@napi-rs/cli` 3.13.0 が依存するロック済みの `@inquirer/prompts` 10 がこの範囲を要求し、Node 23・25 は対象外です。CLI 自体の宣言は `^20.17.0 || ^22.13.0 || >= 23.5.0` です。
 - **Rust**: stable (最新推奨)
 - **Cargo**: Rustに付属
 - **npm**: Node.jsに付属
